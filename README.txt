@@ -1,0 +1,24 @@
+MY CLIENT (Fabric, Minecraft 1.21.4)
+
+BUILD (once)
+1. Install Java 21 (JDK) and Gradle 8.12.
+2. Unzip, open a terminal in the folder, run: gradle build
+3. The mod is build/libs/myclient-1.0.0.jar
+(Or upload the folder to GitHub, including .github, and download the jar from the Actions tab.)
+
+INSTALL
+1. Install Fabric Loader for 1.21.4 (fabricmc.net).
+2. Put myclient-1.0.0.jar and Fabric API for 1.21.4 in your .minecraft/mods folder.
+
+KEYS (change in Options > Controls)
+R  Kill Aura   (own world / LAN host only)
+Y  Auto Hit    (own world / LAN host only)
+H  Auto Sprint
+G  Fly         (double-tap jump)
+N  No Fall
+B  Full Bright
+
+COMMAND
+/range 1-6     Kill Aura range in blocks (default 4)
+
+Use movement modules only where the server rules allow them.
