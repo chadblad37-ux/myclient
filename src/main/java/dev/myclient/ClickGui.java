@@ -12,18 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+/** One draggable column per category. */
 class ClickGui extends Screen {
-    static final int[] ACCENTS = {0xFFA970FF, 0xFFFFFFFF, 0xFF55D6FF, 0xFF55FF99, 0xFFFF6B9A};
-    private static final String[] CATEGORIES = {"Combat", "Movement", "Player", "HUD", "Settings"};
-    private static final int W = 320, H = 210, ROW = 24, ROWS = 6;
-    private static String category = "Combat";
+    static final int[] ACCENTS = {0xFF7A3DE0, 0xFFE0E0E0, 0xFF2FA8D8, 0xFF2FBF6A, 0xFFD8437A};
+    private static final String[] CATEGORIES = {"Combat", "Movement", "Player", "HUD", "Info", "Settings"};
+    private static final int W = 92, HEAD = 16, ROW = 13;
+    private static final int[][] POS = new int[CATEGORIES.length][2];
+    static {
+        for (int i = 0; i < POS.length; i++) POS[i] = new int[]{4 + i * (W + 4), 6};
+    }
 
+    /** A null click means this row is the range slider. */
     private record Row(String name, String description, BooleanSupplier on, Runnable click) {}
 
     private final MyClient client;
     private EditBox search;
-    private int left, top, scroll;
-    private boolean listening, draggingRange;
+    private int dragging = -1, dragX, dragY;
+    private boolean listening, sliding;
 
     ClickGui(MyClient client) {
         super(Component.literal("My Client"));
@@ -32,18 +37,19 @@ class ClickGui extends Screen {
 
     @Override
     protected void init() {
-        left = (width - W) / 2;
-        top = (height - H) / 2;
         String old = search == null ? "" : search.getValue();
-        search = new EditBox(font, left + 90, top + 8, W - 98, 16, Component.literal("Search"));
+        search = new EditBox(font, width / 2 - 60, height - 18, 120, 14, Component.literal("Search"));
         search.setHint(Component.literal("Search..."));
         search.setValue(old);
-        search.setResponder(text -> scroll = 0);
         addRenderableWidget(search);
     }
 
-    private List<Row> rows() {
-        String query = search.getValue().toLowerCase();
+    /** Shrinks the columns so they fit small screens. */
+    private float scale() {
+        return Math.min(1f, Math.min(width / (float) (CATEGORIES.length * (W + 4) + 4), (height - 34) / 224f));
+    }
+
+    private List<Row> rows(String category) {
         List<Row> rows = new ArrayList<>();
         for (MyClient.Module m : MyClient.Module.values()) {
             String cat = switch (m) {
@@ -51,123 +57,132 @@ class ClickGui extends Screen {
                 case SPRINT, FLY, NO_FALL -> "Movement";
                 case FULLBRIGHT -> "Player";
             };
+            if (!cat.equals(category)) continue;
             String info = m.ownWorldOnly ? "Own world only" : "Key: " + m.key.getTranslatedKeyMessage().getString();
-            add(rows, query, cat, new Row(m.label, info, () -> m.on, () -> client.toggle(minecraft, m)));
+            add(rows, new Row(m.label, info, () -> m.on, () -> client.toggle(minecraft, m)));
+            if (m == MyClient.Module.KILL_AURA) {
+                add(rows, new Row("Range", "Kill Aura range in blocks", () -> false, null));
+            }
         }
         for (Extra e : Extra.values()) {
-            add(rows, query, e.category, new Row(e.label, e.description, () -> e.on, () -> e.on = !e.on));
+            if (e.category.equals(category)) add(rows, new Row(e.label, e.description, () -> e.on, () -> e.on = !e.on));
         }
-        add(rows, query, "Settings", new Row("Accent colour", "Click to change", () -> false,
-                () -> Config.accent = (Config.accent + 1) % ACCENTS.length));
-        String key = listening ? "Press a key (Esc cancels)" : ClientExtras.guiKey.getTranslatedKeyMessage().getString();
-        add(rows, query, "Settings", new Row("Menu key", key, () -> false, () -> listening = true));
-        add(rows, query, "Settings", new Row("Reset settings", "Turns HUD modules off", () -> false, () -> {
-            for (Extra e : Extra.values()) e.on = false;
-            Config.accent = 0;
-            client.range = 4;
-            bind(InputConstants.getKey(GLFW.GLFW_KEY_RIGHT_SHIFT, 0));
-        }));
+        if (category.equals("Settings")) {
+            add(rows, new Row("Accent Colour", "Click to change", () -> false,
+                    () -> Config.accent = (Config.accent + 1) % ACCENTS.length));
+            String key = listening ? "Press a key..." : ClientExtras.guiKey.getTranslatedKeyMessage().getString();
+            add(rows, new Row("Menu Key", "Now: " + key, () -> listening, () -> listening = true));
+            add(rows, new Row("Reset", "Turns HUD modules off and restores defaults", () -> false, () -> {
+                for (Extra e : Extra.values()) e.on = false;
+                Config.accent = 0;
+                client.range = 4;
+                for (int i = 0; i < POS.length; i++) POS[i] = new int[]{4 + i * (W + 4), 6};
+                bind(InputConstants.getKey(GLFW.GLFW_KEY_RIGHT_SHIFT, 0));
+            }));
+        }
         return rows;
     }
 
-    // A search looks through every category
-    private void add(List<Row> rows, String query, String rowCategory, Row row) {
-        boolean match = query.isEmpty() ? rowCategory.equals(category) : row.name.toLowerCase().contains(query);
-        if (match) rows.add(row);
+    private void add(List<Row> rows, Row row) {
+        if (row.name.toLowerCase().contains(search.getValue().toLowerCase())) rows.add(row);
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, 0x88000000);
-        g.fill(left, top, left + W, top + H, 0xF01A1A20);
-        g.fill(left, top, left + 82, top + H, 0xFF121217);
-        g.fill(left, top, left + W, top + 2, ACCENTS[Config.accent]);
+        g.fill(0, 0, width, height, 0x55000000);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
         int accent = ACCENTS[Config.accent];
-        g.drawString(font, "My Client", left + 10, top + 12, accent);
-        for (int i = 0; i < CATEGORIES.length; i++) {
-            g.drawString(font, CATEGORIES[i], left + 10, top + 36 + i * 18,
-                    CATEGORIES[i].equals(category) ? accent : 0xFFAAAAAA);
+        int highlight = 0xFF000000 | ((accent & 0xFEFEFE) >> 1);
+        float s = scale();
+        int mx = (int) (mouseX / s), my = (int) (mouseY / s);
+        String tip = null;
+
+        g.pose().pushPose();
+        g.pose().scale(s, s, 1);
+        for (int c = 0; c < CATEGORIES.length; c++) {
+            int x = POS[c][0], y = POS[c][1];
+            List<Row> rows = rows(CATEGORIES[c]);
+            g.fill(x, y, x + W, y + HEAD + rows.size() * ROW + 3, 0xF00B0B14);
+            g.fill(x, y + HEAD - 1, x + W, y + HEAD, accent);
+            g.drawCenteredString(font, CATEGORIES[c], x + W / 2, y + 4, 0xFFFFFFFF);
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = rows.get(i);
+                int ry = y + HEAD + 1 + i * ROW;
+                boolean hover = mx >= x && mx < x + W && my >= ry && my < ry + ROW;
+                if (hover) tip = row.description;
+                if (row.click == null) {
+                    int end = x + 4 + (int) ((client.range - 1) / 5 * (W - 8));
+                    g.fill(x + 4, ry + 10, x + W - 4, ry + 12, 0xFF44444F);
+                    g.fill(x + 4, ry + 10, end, ry + 12, accent);
+                    g.drawString(font, String.format("Range %.1f", client.range), x + 5, ry + 1, 0xFFBBBBCC);
+                    continue;
+                }
+                if (row.on.getAsBoolean()) g.fill(x + 1, ry, x + W - 1, ry + ROW, highlight);
+                else if (hover) g.fill(x + 1, ry, x + W - 1, ry + ROW, 0xFF22222E);
+                g.drawString(font, row.name, x + 5, ry + 3, 0xFFDDDDEE);
+            }
         }
-        List<Row> rows = rows();
-        for (int i = 0; i < ROWS && i + scroll < rows.size(); i++) {
-            Row row = rows.get(i + scroll);
-            int y = top + 30 + i * ROW;
-            g.fill(left + 90, y, left + W - 8, y + ROW - 2, 0xFF25252E);
-            g.drawString(font, row.name, left + 96, y + 3, 0xFFFFFFFF);
-            g.drawString(font, row.description, left + 96, y + 13, 0xFF888899);
-            boolean on = row.on.getAsBoolean();
-            g.fill(left + W - 34, y + 7, left + W - 14, y + 15, on ? accent : 0xFF44444F);
-            int knob = on ? left + W - 22 : left + W - 34;
-            g.fill(knob, y + 5, knob + 8, y + 17, 0xFFDDDDDD);
-        }
-        if (category.equals("Combat") && search.getValue().isEmpty()) {
-            int y = top + H - 24;
-            g.drawString(font, "Kill Aura range: " + String.format("%.1f", client.range), left + 96, y, 0xFFFFFFFF);
-            g.fill(left + 96, y + 12, left + W - 14, y + 15, 0xFF44444F);
-            int x = left + 96 + (int) ((client.range - 1) / 5 * (W - 110));
-            g.fill(x - 2, y + 9, x + 3, y + 18, accent);
-        }
+        g.pose().popPose();
+        if (tip != null) g.drawCenteredString(font, tip, width / 2, height - 30, 0xFFFFFFFF);
     }
 
-    private void slide(double mouseX) {
-        double part = Math.max(0, Math.min(1, (mouseX - left - 96) / (W - 110)));
+    private void slide(double x, int column) {
+        double part = Math.max(0, Math.min(1, (x - POS[column][0] - 4) / (W - 8)));
         client.range = Math.round((1 + part * 5) * 10) / 10.0;
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
-        if (button == 0) {
-            for (int i = 0; i < CATEGORIES.length; i++) {
-                if (x >= left && x < left + 82 && y >= top + 32 + i * 18 && y < top + 50 + i * 18) {
-                    category = CATEGORIES[i];
-                    search.setValue("");
-                    scroll = 0;
-                    return true;
-                }
-            }
-            List<Row> rows = rows();
-            for (int i = 0; i < ROWS && i + scroll < rows.size(); i++) {
-                int rowY = top + 30 + i * ROW;
-                if (x >= left + 90 && x < left + W - 8 && y >= rowY && y < rowY + ROW - 2) {
-                    rows.get(i + scroll).click.run();
-                    Config.save(client);
-                    return true;
-                }
-            }
-            if (category.equals("Combat") && search.getValue().isEmpty()
-                    && x >= left + 90 && x < left + W - 8 && y >= top + H - 18 && y < top + H) {
-                draggingRange = true;
-                slide(x);
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        double x = mouseX / scale(), y = mouseY / scale();
+        for (int c = CATEGORIES.length - 1; button == 0 && c >= 0; c--) {
+            int left = POS[c][0], top = POS[c][1];
+            List<Row> rows = rows(CATEGORIES[c]);
+            if (x < left || x >= left + W || y < top || y >= top + HEAD + rows.size() * ROW + 3) continue;
+            if (y < top + HEAD) {
+                dragging = c;
+                dragX = (int) x - left;
+                dragY = (int) y - top;
                 return true;
             }
+            int i = (int) (y - top - HEAD - 1) / ROW;
+            if (i >= 0 && i < rows.size()) {
+                if (rows.get(i).click == null) {
+                    sliding = true;
+                    slide(x, c);
+                } else {
+                    rows.get(i).click.run();
+                    Config.save(client);
+                }
+            }
+            return true;
         }
-        return super.mouseClicked(x, y, button);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        if (draggingRange) {
-            slide(x);
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        float s = scale();
+        if (dragging >= 0) {
+            POS[dragging][0] = Math.max(0, Math.min((int) (width / s) - W, (int) (mouseX / s) - dragX));
+            POS[dragging][1] = Math.max(0, Math.min((int) (height / s) - HEAD, (int) (mouseY / s) - dragY));
             return true;
         }
-        return super.mouseDragged(x, y, button, dx, dy);
+        if (sliding) {
+            slide(mouseX / s, 0);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        draggingRange = false;
+        dragging = -1;
+        sliding = false;
         return super.mouseReleased(x, y, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        scroll = Math.max(0, Math.min(Math.max(0, rows().size() - ROWS), scroll - (int) Math.signum(vertical)));
-        return true;
     }
 
     private void bind(InputConstants.Key key) {

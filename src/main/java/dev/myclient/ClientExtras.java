@@ -8,16 +8,15 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.DeathScreen;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 class ClientExtras {
     static KeyMapping guiKey;
     private static boolean warned;
+    static String lastDeath;
 
     static void init(MyClient client) {
         guiKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -29,6 +28,10 @@ class ClientExtras {
                 if (mc.screen == null) mc.setScreen(new ClickGui(client));
             }
             if (mc.player == null) return;
+            if (mc.player.isDeadOrDying()) {
+                lastDeath = String.format("Died at %d %d %d", mc.player.getBlockX(),
+                        mc.player.getBlockY(), mc.player.getBlockZ());
+            }
             if (Extra.RESPAWN.on && mc.screen instanceof DeathScreen) {
                 mc.player.respawn();
                 mc.setScreen(null);
@@ -51,36 +54,26 @@ class ClientExtras {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.options.hideGui) return;
         int y = 4;
-        if (Extra.COORDS.on) {
-            y = line(g, String.format("XYZ %d %d %d %s", mc.player.getBlockX(), mc.player.getBlockY(),
-                    mc.player.getBlockZ(), mc.player.getDirection().getName()), y);
+        for (Extra e : Extra.values()) {
+            if (!e.on || e.text == null) continue;
+            String text = e.text.apply(mc);
+            if (text != null) y = line(g, text, y);
         }
-        if (Extra.FPS.on) y = line(g, mc.getFps() + " FPS", y);
-        if (Extra.PING.on && mc.getConnection() != null) {
-            PlayerInfo info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
-            if (info != null) y = line(g, info.getLatency() + " ms", y);
-        }
-        if (Extra.WORLD_TIME.on) {
-            long t = (mc.level.getDayTime() + 6000) % 24000;
-            y = line(g, String.format("Time %02d:%02d", t / 1000, (t % 1000) * 60 / 1000), y);
-        }
-        if (Extra.TOTEMS.on) {
-            int count = 0;
-            for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
-                ItemStack stack = mc.player.getInventory().getItem(i);
-                if (stack.is(Items.TOTEM_OF_UNDYING)) count += stack.getCount();
-            }
-            y = line(g, "Totems " + count, y);
+        if (Extra.CROSSHAIR.on && mc.screen == null) {
+            int x = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+            g.fill(x - 1, cy - 1, x + 1, cy + 1, ClickGui.ACCENTS[Config.accent]);
         }
         if (Extra.ARMOR.on) {
-            int x = g.guiWidth() - 20;
+            // Bottom right, clear of the text lines
+            int x = g.guiWidth() - 20, armorY = g.guiHeight() - 76;
             for (EquipmentSlot slot : new EquipmentSlot[]{
                     EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                 ItemStack stack = mc.player.getItemBySlot(slot);
-                if (stack.isEmpty()) continue;
-                g.renderItem(stack, x, y);
-                g.renderItemDecorations(mc.font, stack, x, y);
-                y += 18;
+                if (!stack.isEmpty()) {
+                    g.renderItem(stack, x, armorY);
+                    g.renderItemDecorations(mc.font, stack, x, armorY);
+                }
+                armorY += 18;
             }
         }
     }
