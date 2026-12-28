@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "myclient",
   "version": "1.0.0",
-  "name": "Racket Client",
+  "name": "Rekt Client",
   "environment": "client",
   "entrypoints": { "client": ["dev.myclient.MyClient"] },
   "depends": { "minecraft": "1.21.4", "fabricloader": ">=0.16.0", "fabric-api": "*", "java": ">=21" }

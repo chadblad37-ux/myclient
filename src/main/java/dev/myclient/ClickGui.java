@@ -31,7 +31,7 @@ class ClickGui extends Screen {
     private boolean listening, sliding;
 
     ClickGui(MyClient client) {
-        super(Component.literal("Racket Client"));
+        super(Component.literal("Rekt Client"));
         this.client = client;
     }
 

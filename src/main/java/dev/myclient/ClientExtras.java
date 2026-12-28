@@ -20,7 +20,7 @@ class ClientExtras {
 
     static void init(MyClient client) {
         guiKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Racket Client"));
+                "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Rekt Client"));
         Config.load(client);
         ClientTickEvents.END_CLIENT_TICK.register(Cheat::tick);
 

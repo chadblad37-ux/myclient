@@ -49,7 +49,7 @@ public class MyClient implements ClientModInitializer {
     public void onInitializeClient() {
         for (Module m : Module.values()) {
             m.key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    m.label, InputConstants.Type.KEYSYM, m.defaultKey, "Racket Client"));
+                    m.label, InputConstants.Type.KEYSYM, m.defaultKey, "Rekt Client"));
         }
 
         // Set kill aura range in chat: /range 5
