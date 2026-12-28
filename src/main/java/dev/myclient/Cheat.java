@@ -8,8 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
-import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Item;
@@ -139,7 +138,7 @@ enum Cheat {
 
     private static boolean isTarget(Minecraft mc, Entity e) {
         return e != mc.player && e instanceof LivingEntity living && living.isAlive() && !e.isSpectator()
-                && (e instanceof Player || e instanceof Enemy);
+                && !(e instanceof ArmorStand);
     }
 
     private static LivingEntity nearest(Minecraft mc, double range) {
