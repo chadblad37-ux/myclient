@@ -43,7 +43,7 @@ public class MyClient implements ClientModInitializer {
         }
     }
 
-    private double range = 4.0;
+    double range = 4.0;
 
     @Override
     public void onInitializeClient() {
@@ -61,6 +61,8 @@ public class MyClient implements ClientModInitializer {
                                     ctx.getSource().sendFeedback(Component.literal("Kill Aura range: " + range));
                                     return 1;
                                 }))));
+
+        ClientExtras.init(this);
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
@@ -101,7 +103,7 @@ public class MyClient implements ClientModInitializer {
         }
     }
 
-    private void toggle(Minecraft mc, Module m) {
+    void toggle(Minecraft mc, Module m) {
         if (m.ownWorldOnly && !mc.hasSingleplayerServer()) {
             mc.player.displayClientMessage(Component.literal(m.label + " only works in your own world"), true);
             return;

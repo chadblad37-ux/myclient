@@ -22,3 +22,12 @@ COMMAND
 /range 1-6     Kill Aura range in blocks (default 4)
 
 Use movement modules only where the server rules allow them.
+
+MENU
+Right Shift opens and closes the menu (change it under Settings).
+Settings are saved to config/myclient.json.
+
+POJAVLAUNCHER (Android)
+1. Create a Fabric 1.21.4 profile.
+2. Put myclient-1.0.0.jar and Fabric API 1.21.4 in that profile's mods folder.
+3. Edit your touch controls, add a button and assign it to Right Shift.
