@@ -1,0 +1,21 @@
+name: smoke
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'build.gradle', '.github/workflows/smoke.yml']
+jobs:
+  start-game:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.12' }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Start the game for a few minutes
+        run: |
+          xvfb-run -a timeout 420 gradle runClient > game.log 2>&1 || true
+          cat game.log
+          grep -E "myclient|Sound engine started|Exception|Crash|FAILED" game.log | head -9 | while read -r l; do echo "::notice::$l"; done
+          grep -q "Sound engine started" game.log && ! grep -qE "Game crashed|Crash Report" game.log
