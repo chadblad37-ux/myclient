@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
 /** One draggable column per category. */
 class ClickGui extends Screen {
     static final int[] ACCENTS = {0xFF7A3DE0, 0xFFE0E0E0, 0xFF2FA8D8, 0xFF2FBF6A, 0xFFD8437A};
-    private static final String[] CATEGORIES = {"Combat", "Movement", "Player", "HUD", "Info", "Settings"};
+    private static final String[] CATEGORIES = {"Combat", "Movement", "Player", "HUD", "Info", "Misc", "Settings"};
     private static final int W = 92, HEAD = 16, ROW = 13;
     private static final int[][] POS = new int[CATEGORIES.length][2];
     static {
@@ -31,7 +31,7 @@ class ClickGui extends Screen {
     private boolean listening, sliding;
 
     ClickGui(MyClient client) {
-        super(Component.literal("My Client"));
+        super(Component.literal("Racket Client"));
         this.client = client;
     }
 
@@ -46,7 +46,7 @@ class ClickGui extends Screen {
 
     /** Shrinks the columns so they fit small screens. */
     private float scale() {
-        return Math.min(1f, Math.min(width / (float) (CATEGORIES.length * (W + 4) + 4), (height - 34) / 224f));
+        return Math.min(1f, Math.min(width / (float) (CATEGORIES.length * (W + 4) + 4), (height - 34) / 300f));
     }
 
     private List<Row> rows(String category) {
@@ -64,6 +64,12 @@ class ClickGui extends Screen {
                 add(rows, new Row("Range", "Kill Aura range in blocks", () -> false, null));
             }
         }
+        for (Cheat c : Cheat.values()) {
+            if (c.category.equals(category)) {
+                add(rows, new Row(c.label, c.description + " (your world only)", () -> c.on,
+                        () -> c.on = !c.on && minecraft.hasSingleplayerServer()));
+            }
+        }
         for (Extra e : Extra.values()) {
             if (e.category.equals(category)) add(rows, new Row(e.label, e.description, () -> e.on, () -> e.on = !e.on));
         }
@@ -74,6 +80,7 @@ class ClickGui extends Screen {
             add(rows, new Row("Menu Key", "Now: " + key, () -> listening, () -> listening = true));
             add(rows, new Row("Reset", "Turns HUD modules off and restores defaults", () -> false, () -> {
                 for (Extra e : Extra.values()) e.on = false;
+                for (Cheat c : Cheat.values()) c.on = false;
                 Config.accent = 0;
                 client.range = 4;
                 for (int i = 0; i < POS.length; i++) POS[i] = new int[]{4 + i * (W + 4), 6};

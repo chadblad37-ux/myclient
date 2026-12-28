@@ -75,6 +75,44 @@ enum Extra {
         return held.isEmpty() ? null : held.getHoverName().getString() + " x" + count(mc, held.getItem());
     }),
 
+    CHUNK("Chunk Coords", "HUD", "Chunk you are in",
+            mc -> "Chunk " + (mc.player.getBlockX() >> 4) + " " + (mc.player.getBlockZ() >> 4)),
+    ROTATION("Rotation", "HUD", "Yaw and pitch", mc -> String.format("Yaw %.0f Pitch %.0f",
+            net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()), mc.player.getXRot())),
+    HEALTH("Health", "HUD", "Health and absorption", mc -> String.format("Health %.1f",
+            mc.player.getHealth() + mc.player.getAbsorptionAmount())),
+    HUNGER("Hunger", "HUD", "Food level", mc -> "Food " + mc.player.getFoodData().getFoodLevel()),
+    TOOL("Tool Durability", "HUD", "Uses left on the held item", mc -> {
+        ItemStack held = mc.player.getMainHandItem();
+        return held.isDamageableItem() ? "Uses " + (held.getMaxDamage() - held.getDamageValue()) : null;
+    }),
+
+    WEATHER("Weather", "Info", "Current weather",
+            mc -> mc.level.isThundering() ? "Thunder" : mc.level.isRaining() ? "Rain" : "Clear"),
+    MOON("Moon Phase", "Info", "Moon phase 1 to 8", mc -> "Moon " + (mc.level.getMoonPhase() + 1) + "/8"),
+    PLAYERS("Players Online", "Info", "Players on the server", mc -> mc.getConnection() == null ? null
+            : "Players " + mc.getConnection().getOnlinePlayers().size()),
+
+    XP("XP Level", "Misc", "Your level", mc -> "Level " + mc.player.experienceLevel),
+    FREE_SLOTS("Free Slots", "Misc", "Empty inventory slots", mc -> "Free " + count(mc, Items.AIR, true)),
+    LOOKING("Looking At", "Misc", "Block or mob on your crosshair", mc -> {
+        if (mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit) {
+            return hit.getEntity().getName().getString();
+        }
+        if (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            return mc.level.getBlockState(hit.getBlockPos()).getBlock().getName().getString();
+        }
+        return null;
+    }),
+    DATE("Date", "Misc", "Today's date", mc -> java.time.LocalDate.now().toString()),
+    LOW_HEALTH("Low Health Alert", "Misc", "Warns at 4 hearts or less",
+            mc -> mc.player.getHealth() <= 8 ? "LOW HEALTH" : null),
+    LOW_FOOD("Low Food Alert", "Misc", "Warns when too hungry to sprint",
+            mc -> mc.player.getFoodData().getFoodLevel() <= 6 ? "EAT SOMETHING" : null),
+    FULL_INV("Full Bag Alert", "Misc", "Warns when your inventory is full",
+            mc -> count(mc, Items.AIR, true) == 0 ? "INVENTORY FULL" : null),
+
     ARMOR("Armor HUD", "Player", "Armor and its durability", null),
     CROSSHAIR("Crosshair Dot", "Player", "Adds a dot to your crosshair", null),
     DEATH("Death Coords", "Player", "Remembers where you last died", mc -> ClientExtras.lastDeath),
@@ -92,6 +130,13 @@ enum Extra {
         this.category = category;
         this.description = description;
         this.text = text;
+    }
+
+    /** Empty main inventory slots. */
+    private static int count(Minecraft mc, Item air, boolean empty) {
+        int total = 0;
+        for (int i = 0; i < 36; i++) if (mc.player.getInventory().getItem(i).isEmpty()) total++;
+        return total;
     }
 
     private static int count(Minecraft mc, Item item) {

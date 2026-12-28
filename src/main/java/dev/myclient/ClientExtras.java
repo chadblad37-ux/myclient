@@ -20,8 +20,9 @@ class ClientExtras {
 
     static void init(MyClient client) {
         guiKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "My Client"));
+                "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Racket Client"));
         Config.load(client);
+        ClientTickEvents.END_CLIENT_TICK.register(Cheat::tick);
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (guiKey.consumeClick()) {
@@ -53,11 +54,16 @@ class ClientExtras {
     private static void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.options.hideGui) return;
-        int y = 4;
+        int y = 4, column = 0;
         for (Extra e : Extra.values()) {
             if (!e.on || e.text == null) continue;
             String text = e.text.apply(mc);
-            if (text != null) y = line(g, text, y);
+            if (text == null) continue;
+            if (y > g.guiHeight() - 90) {
+                y = 4;
+                column += 110;
+            }
+            y = line(g, text, y, column);
         }
         if (Extra.CROSSHAIR.on && mc.screen == null) {
             int x = g.guiWidth() / 2, cy = g.guiHeight() / 2;
@@ -78,9 +84,9 @@ class ClientExtras {
         }
     }
 
-    private static int line(GuiGraphics g, String text, int y) {
+    private static int line(GuiGraphics g, String text, int y, int column) {
         Minecraft mc = Minecraft.getInstance();
-        g.drawString(mc.font, text, g.guiWidth() - mc.font.width(text) - 4, y, ClickGui.ACCENTS[Config.accent]);
+        g.drawString(mc.font, text, g.guiWidth() - mc.font.width(text) - 4 - column, y, ClickGui.ACCENTS[Config.accent]);
         return y + 10;
     }
 }

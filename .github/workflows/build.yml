@@ -15,6 +15,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: myclient, path: build/libs/*.jar }
       - name: Publish the jar on the Releases page
-        run: gh release create "build-$GITHUB_RUN_NUMBER" build/libs/myclient-1.0.0.jar --target "$GITHUB_SHA" --title "My Client build $GITHUB_RUN_NUMBER" --notes "Minecraft 1.21.4 Fabric. Needs Fabric API." --latest
+        run: gh release create "build-$GITHUB_RUN_NUMBER" build/libs/racket-client-1.0.0.jar --target "$GITHUB_SHA" --title "Racket Client build $GITHUB_RUN_NUMBER" --notes "Minecraft 1.21.4 Fabric. Needs Fabric API." --latest
         env:
           GH_TOKEN: ${{ github.token }}

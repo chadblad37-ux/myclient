@@ -1,0 +1,284 @@
+package dev.myclient;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.function.Predicate;
+
+/** Extra combat and movement modules. They only run in a world you host (solo or LAN). */
+enum Cheat {
+    AUTO_TOTEM("Auto Totem", "Combat", "Keeps a totem in your offhand"),
+    AUTO_GAP("Auto Gap", "Combat", "Eats a hotbar golden apple at low health"),
+    AUTO_WEAPON("Auto Weapon", "Combat", "Picks a sword or axe when aiming at a target"),
+    AUTO_PEARL("Auto Pearl", "Combat", "Throws a pearl where you look, then turns off"),
+    AUTO_BOW("Auto Bow", "Combat", "Releases the bow when fully drawn"),
+    CRYSTAL_AURA("Crystal Aura", "Combat", "Places and hits crystals on obsidian near targets"),
+    ANCHOR_AURA("Anchor Aura", "Combat", "Places, charges and pops anchors near targets"),
+
+    SPEED("Speed", "Movement", "Move faster on the ground"),
+    HIGH_JUMP("High Jump", "Movement", "Jump higher"),
+    LONG_JUMP("Long Jump", "Movement", "Sprint jumps go further"),
+    AIR_JUMP("Air Jump", "Movement", "Jump again in mid air"),
+    BUNNY_HOP("Bunny Hop", "Movement", "Keeps jumping while you move"),
+    PARKOUR("Parkour", "Movement", "Jumps at block edges"),
+    STEP("Step", "Movement", "Walk up full blocks"),
+    SPIDER("Spider", "Movement", "Climb walls"),
+    FAST_LADDER("Fast Ladder", "Movement", "Climb ladders faster"),
+    GLIDE("Glide", "Movement", "Fall slowly"),
+    FAST_FALL("Fast Fall", "Movement", "Fall quickly"),
+    JESUS("Water Float", "Movement", "Rise to the water surface"),
+    FAST_SWIM("Fast Swim", "Movement", "Swim faster"),
+    AUTO_SWIM("Auto Swim", "Movement", "Sprint swims in water"),
+    AUTO_WALK("Auto Walk", "Movement", "Holds forward for you"),
+    ANTI_VOID("Anti Void", "Movement", "Lifts you if you fall into the void");
+
+    final String label;
+    final String category;
+    final String description;
+    boolean on;
+    private boolean wasOn;
+
+    Cheat(String label, String category, String description) {
+        this.label = label;
+        this.category = category;
+        this.description = description;
+    }
+
+    private static int ticks;
+    private static boolean jumpWasDown;
+    private static int slotBeforeGap = -1;
+
+    static void tick(Minecraft mc) {
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
+        boolean hosting = mc.hasSingleplayerServer();
+        for (Cheat c : values()) {
+            if (!hosting) c.on = false;
+            if (c.wasOn && !c.on) c.disable(mc);
+            c.wasOn = c.on;
+        }
+        if (!hosting) return;
+        ticks++;
+        move(mc);
+        if (mc.screen == null && !mc.player.isSpectator()) combat(mc);
+        jumpWasDown = mc.options.keyJump.isDown();
+    }
+
+    private void disable(Minecraft mc) {
+        if (this == STEP) setStep(mc, 0.6);
+        if (this == AUTO_WALK) mc.options.keyUp.setDown(false);
+        if (this == AUTO_GAP) stopEating(mc);
+    }
+
+    private static void setStep(Minecraft mc, double height) {
+        var attribute = mc.player.getAttribute(Attributes.STEP_HEIGHT);
+        if (attribute != null) attribute.setBaseValue(height);
+    }
+
+    private static void move(Minecraft mc) {
+        var p = mc.player;
+        boolean forward = mc.options.keyUp.isDown();
+        boolean jump = mc.options.keyJump.isDown();
+        boolean flying = p.getAbilities().flying;
+        if (STEP.on) setStep(mc, 1.1);
+        if (AUTO_WALK.on && mc.screen == null) mc.options.keyUp.setDown(true);
+        if (flying || p.isPassenger()) return;
+
+        Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
+        Vec3 v = p.getDeltaMovement();
+        if (SPEED.on && forward && p.onGround()) v = new Vec3(look.x * 0.42, v.y, look.z * 0.42);
+        if (BUNNY_HOP.on && forward && p.onGround() && !jump) {
+            p.jumpFromGround();
+            v = p.getDeltaMovement();
+        }
+        if (PARKOUR.on && forward && p.onGround() && !jump && !p.isShiftKeyDown()
+                && mc.level.noCollision(p, p.getBoundingBox().move(0, -0.5, 0).inflate(-0.001, 0, -0.001))) {
+            p.jumpFromGround();
+            v = p.getDeltaMovement();
+        }
+        boolean pressed = jump && !jumpWasDown;
+        if (HIGH_JUMP.on && jump && p.onGround()) v = new Vec3(v.x, 0.7, v.z);
+        if (LONG_JUMP.on && pressed && p.onGround() && forward) {
+            v = new Vec3(look.x * 0.9, Math.max(v.y, 0.42), look.z * 0.9);
+        }
+        if (AIR_JUMP.on && pressed && !p.onGround() && !p.isInWater()) v = new Vec3(v.x, 0.42, v.z);
+        if (SPIDER.on && p.horizontalCollision) v = new Vec3(v.x, 0.25, v.z);
+        if (FAST_LADDER.on && p.onClimbable() && (p.horizontalCollision || jump)) v = new Vec3(v.x, 0.3, v.z);
+        if (GLIDE.on && !p.onGround() && !p.isInWater() && v.y < -0.1) v = new Vec3(v.x, -0.1, v.z);
+        if (FAST_FALL.on && !GLIDE.on && !p.onGround() && !p.isInWater() && v.y < 0 && v.y > -1.5) {
+            v = v.add(0, -0.2, 0);
+        }
+        if (p.isInWater()) {
+            if (JESUS.on && !p.isShiftKeyDown()) v = new Vec3(v.x, 0.1, v.z);
+            if (AUTO_SWIM.on && forward) p.setSprinting(true);
+            if (FAST_SWIM.on && forward) v = new Vec3(look.x * 0.3, v.y, look.z * 0.3);
+        }
+        if (ANTI_VOID.on && p.getY() < mc.level.getMinY()) v = new Vec3(v.x, 1, v.z);
+        p.setDeltaMovement(v);
+    }
+
+    private static boolean isTarget(Minecraft mc, Entity e) {
+        return e != mc.player && e instanceof LivingEntity living && living.isAlive() && !e.isSpectator()
+                && (e instanceof Player || e instanceof Enemy);
+    }
+
+    private static LivingEntity nearest(Minecraft mc, double range) {
+        LivingEntity best = null;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (isTarget(mc, e) && mc.player.distanceTo(e) <= range) {
+                best = (LivingEntity) e;
+                range = mc.player.distanceTo(e);
+            }
+        }
+        return best;
+    }
+
+    private static int hotbar(Minecraft mc, Predicate<ItemStack> wanted) {
+        for (int i = 0; i < 9; i++) if (wanted.test(mc.player.getInventory().getItem(i))) return i;
+        return -1;
+    }
+
+    private static int hotbar(Minecraft mc, Item item) {
+        return hotbar(mc, stack -> stack.is(item));
+    }
+
+    private static void select(Minecraft mc, int slot) {
+        mc.player.getInventory().selected = slot;
+    }
+
+    private static void use(Minecraft mc, int slot, BlockPos pos, Direction side) {
+        select(mc, slot);
+        Vec3 hit = Vec3.atCenterOf(pos).add(side.getStepX() * 0.5, side.getStepY() * 0.5, side.getStepZ() * 0.5);
+        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, side, pos, false));
+    }
+
+    private static void stopEating(Minecraft mc) {
+        if (slotBeforeGap < 0) return;
+        mc.options.keyUse.setDown(false);
+        select(mc, slotBeforeGap);
+        slotBeforeGap = -1;
+    }
+
+    private static void combat(Minecraft mc) {
+        var p = mc.player;
+        if (AUTO_TOTEM.on && !p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && p.containerMenu == p.inventoryMenu) {
+            for (int i = 0; i < 36; i++) {
+                if (!p.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) continue;
+                // Inventory menu numbers the hotbar 36-44; button 40 swaps with the offhand
+                mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, i < 9 ? i + 36 : i, 40,
+                        ClickType.SWAP, p);
+                break;
+            }
+        }
+        if (AUTO_GAP.on) {
+            int gap = hotbar(mc, Items.GOLDEN_APPLE);
+            if (p.getHealth() <= 10 && gap >= 0 && slotBeforeGap < 0) slotBeforeGap = p.getInventory().selected;
+            if (slotBeforeGap >= 0) {
+                if (p.getHealth() > 14 || gap < 0) {
+                    stopEating(mc);
+                } else {
+                    select(mc, gap);
+                    mc.options.keyUse.setDown(true);
+                    return;
+                }
+            }
+        }
+        if (AUTO_PEARL.on) {
+            int pearl = hotbar(mc, Items.ENDER_PEARL);
+            if (pearl >= 0) {
+                int old = p.getInventory().selected;
+                select(mc, pearl);
+                mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+                select(mc, old);
+            }
+            AUTO_PEARL.on = false;
+        }
+        if (AUTO_BOW.on && p.isUsingItem() && p.getUseItem().is(Items.BOW) && p.getTicksUsingItem() >= 20) {
+            mc.gameMode.releaseUsingItem(p);
+        }
+        if (AUTO_WEAPON.on && mc.hitResult instanceof EntityHitResult hit && isTarget(mc, hit.getEntity())) {
+            int weapon = hotbar(mc, s -> s.getItem() instanceof SwordItem);
+            if (weapon < 0) weapon = hotbar(mc, s -> s.getItem() instanceof AxeItem);
+            if (weapon >= 0) select(mc, weapon);
+        }
+        if (ticks % 5 != 0 || p.isUsingItem()) return;
+        LivingEntity target = nearest(mc, 6);
+        if (target == null) return;
+        int old = p.getInventory().selected;
+        if (CRYSTAL_AURA.on) crystal(mc, target);
+        if (ANCHOR_AURA.on && !mc.level.dimensionType().respawnAnchorWorks()) anchor(mc, target);
+        select(mc, old);
+    }
+
+    private static void crystal(Minecraft mc, LivingEntity target) {
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof EndCrystal && e.distanceTo(target) < 6 && mc.player.distanceTo(e) < 4.5) {
+                mc.gameMode.attack(mc.player, e);
+                mc.player.swing(InteractionHand.MAIN_HAND);
+                return;
+            }
+        }
+        int slot = hotbar(mc, Items.END_CRYSTAL);
+        if (slot < 0) return;
+        BlockPos pos = find(mc, target, spot -> {
+            BlockState base = mc.level.getBlockState(spot);
+            return (base.is(Blocks.OBSIDIAN) || base.is(Blocks.BEDROCK)) && mc.level.isEmptyBlock(spot.above())
+                    && mc.level.getEntities((Entity) null, new AABB(spot.above())).isEmpty();
+        });
+        if (pos != null) use(mc, slot, pos, Direction.UP);
+    }
+
+    private static void anchor(Minecraft mc, LivingEntity target) {
+        BlockPos existing = find(mc, target, spot -> mc.level.getBlockState(spot).is(Blocks.RESPAWN_ANCHOR));
+        if (existing != null) {
+            boolean charged = mc.level.getBlockState(existing).getValue(RespawnAnchorBlock.CHARGE) > 0;
+            // Glowstone charges it; any other item sets it off
+            int slot = charged ? hotbar(mc, s -> !s.is(Items.GLOWSTONE)) : hotbar(mc, Items.GLOWSTONE);
+            if (slot >= 0) use(mc, slot, existing, Direction.UP);
+            return;
+        }
+        int slot = hotbar(mc, Items.RESPAWN_ANCHOR);
+        if (slot < 0 || hotbar(mc, Items.GLOWSTONE) < 0) return;
+        BlockPos ground = find(mc, target, spot -> !mc.level.getBlockState(spot).canBeReplaced()
+                && mc.level.getBlockState(spot.above()).canBeReplaced()
+                && mc.level.getEntities((Entity) null, new AABB(spot.above())).isEmpty());
+        if (ground != null) use(mc, slot, ground, Direction.UP);
+    }
+
+    /** Closest matching block to the target that you can reach and are not standing next to. */
+    private static BlockPos find(Minecraft mc, LivingEntity target, Predicate<BlockPos> wanted) {
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(target.blockPosition().offset(-2, -2, -2),
+                target.blockPosition().offset(2, 1, 2))) {
+            Vec3 center = Vec3.atCenterOf(pos);
+            double distance = target.position().distanceToSqr(center);
+            if (distance < bestDistance && mc.player.getEyePosition().distanceTo(center) <= 4.5
+                    && mc.player.position().distanceTo(center) > 2.5 && wanted.test(pos)) {
+                best = pos.immutable();
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+}
