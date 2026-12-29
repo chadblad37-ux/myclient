@@ -31,3 +31,9 @@ POJAVLAUNCHER (Android)
 1. Create a Fabric 1.21.4 profile.
 2. Put veltrix-client-2.0.0.jar and Fabric API 1.21.4 in that profile's mods folder.
 3. Edit your touch controls, add a button and assign it to Right Shift.
+
+SERVERS THAT ALLOW CHEATS
+An admin can allow Veltrix for everyone on the server with these two commands:
+/scoreboard objectives add veltrix_allowed dummy
+/scoreboard objectives setdisplay list veltrix_allowed
+To turn it off again: /scoreboard objectives remove veltrix_allowed
