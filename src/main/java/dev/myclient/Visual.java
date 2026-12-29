@@ -42,8 +42,7 @@ enum Visual {
     BASE_FINDER("Base Finder", "Lists loaded chunks full of storage"),
     TRACERS("Tracers", "Lines to whatever an ESP is showing"),
     NAMETAGS("Nametags", "Name and health above mobs and players"),
-    TARGET_HUD("Target HUD", "Health of what you aim at"),
-    MODULE_LIST("Module List", "Lists the hacks you have on");
+    TARGET_HUD("Target HUD", "Health of what you aim at");
 
     final String label;
     final String description;
@@ -225,15 +224,6 @@ enum Visual {
             g.fill(x + 5, ty + 18, x + 105, ty + 22, 0xFF333344);
             g.fill(x + 5, ty + 18, x + 5 + (int) (100 * Math.min(1, t.getHealth() / t.getMaxHealth())), ty + 22,
                     Options.colour("Target HUD", ClickGui.ACCENTS[Config.accent]));
-        }
-        if (MODULE_LIST.on) {
-            int ly = 4 + 10 * MyClient.Module.values().length;
-            for (Cheat c : Cheat.values()) {
-                if (c.on && ly < g.guiHeight() - 40) {
-                    g.drawString(mc.font, c.label, 4, ly, Options.colour("Module List", ClickGui.ACCENTS[Config.accent]));
-                    ly += 10;
-                }
-            }
         }
     }
 }

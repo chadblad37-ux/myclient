@@ -1,14 +1,14 @@
-REKT CLIENT (Fabric, Minecraft 1.21.4)
+VELTRIX CLIENT (Fabric, Minecraft 1.21.4)
 
 BUILD (once)
 1. Install Java 21 (JDK) and Gradle 8.12.
 2. Unzip, open a terminal in the folder, run: gradle build
-3. The mod is build/libs/rekt-client-2.0.0.jar
+3. The mod is build/libs/veltrix-client-2.0.0.jar
 (Or upload the folder to GitHub, including .github, and download the jar from the Actions tab.)
 
 INSTALL
 1. Install Fabric Loader for 1.21.4 (fabricmc.net).
-2. Put rekt-client-2.0.0.jar and Fabric API for 1.21.4 in your .minecraft/mods folder.
+2. Put veltrix-client-2.0.0.jar and Fabric API for 1.21.4 in your .minecraft/mods folder.
 
 KEYS (change in Options > Controls)
 R  Kill Aura   (own world, LAN host or server op)
@@ -29,5 +29,5 @@ Settings are saved to config/myclient.json.
 
 POJAVLAUNCHER (Android)
 1. Create a Fabric 1.21.4 profile.
-2. Put rekt-client-2.0.0.jar and Fabric API 1.21.4 in that profile's mods folder.
+2. Put veltrix-client-2.0.0.jar and Fabric API 1.21.4 in that profile's mods folder.
 3. Edit your touch controls, add a button and assign it to Right Shift.

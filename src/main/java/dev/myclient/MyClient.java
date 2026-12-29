@@ -49,7 +49,7 @@ public class MyClient implements ClientModInitializer {
     public void onInitializeClient() {
         for (Module m : Module.values()) {
             m.key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    m.label, InputConstants.Type.KEYSYM, m.defaultKey, "Rekt Client"));
+                    m.label, InputConstants.Type.KEYSYM, m.defaultKey, "Veltrix Client"));
         }
 
         // Set kill aura range in chat: /range 5
@@ -68,16 +68,7 @@ public class MyClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
-        HudRenderCallback.EVENT.register((graphics, delta) -> {
-            Minecraft mc = Minecraft.getInstance();
-            int y = 4;
-            for (Module m : Module.values()) {
-                if (!m.on) continue;
-                String text = m == Module.KILL_AURA ? m.label + " [" + range + "]" : m.label;
-                graphics.drawString(mc.font, text, 4, y, 0xFF55FF55);
-                y += 10;
-            }
-        });
+        HudRenderCallback.EVENT.register((graphics, delta) -> ArrayHud.render(graphics));
     }
 
     private void tick(Minecraft mc) {

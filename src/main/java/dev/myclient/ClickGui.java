@@ -25,7 +25,7 @@ class ClickGui extends Screen {
             {"Combat", "Movement", "Visual", "Player", "HUD", "Info", "Misc", "Settings"};
     private static final Item[] ICONS = {Items.DIAMOND_SWORD, Items.FEATHER, Items.ENDER_EYE, Items.GOLDEN_APPLE,
             Items.COMPASS, Items.BOOK, Items.CHEST, Items.COMPARATOR};
-    private static final int W = 108, HEAD = 20, ROW = 13, GAP = 6;
+    private static final int W = 108, HEAD = 18, ROW = 15, GAP = 6;
     private static final int[][] OFFSET = new int[CATEGORIES.length][2];
     private static int page;
 
@@ -47,7 +47,7 @@ class ClickGui extends Screen {
     private long pressedAt;
 
     ClickGui(MyClient client) {
-        super(Component.literal("Rekt Client"));
+        super(Component.literal("Veltrix Client"));
         this.client = client;
     }
 
@@ -61,7 +61,7 @@ class ClickGui extends Screen {
     }
 
     private float scale() {
-        return Math.max(0.5f, Math.min(1f, (height - 40) / (float) (HEAD + 26 * ROW + 6)));
+        return Math.max(0.5f, Math.min(1f, (height - 58) / (float) (HEAD + 22 * ROW + 6)));
     }
 
     private int perPage() {
@@ -78,7 +78,7 @@ class ClickGui extends Screen {
         page = Math.min(page, pages() - 1);
         if (c / per != page) return null;
         int start = ((int) (width / scale()) - (per * (W + GAP) - GAP)) / 2;
-        return new int[]{start + (c % per) * (W + GAP) + OFFSET[c][0], 8 + OFFSET[c][1]};
+        return new int[]{start + (c % per) * (W + GAP) + OFFSET[c][0], (int) (22 / scale()) + OFFSET[c][1]};
     }
 
     private List<Row> rows(String category) {
@@ -147,7 +147,7 @@ class ClickGui extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fillGradient(0, 0, width, height, 0x66000000, 0xAA180A30);
+        g.fill(0, 0, width, height, 0x55000000);
     }
 
     @Override
@@ -175,18 +175,16 @@ class ClickGui extends Screen {
             if (pos == null) continue;
             int x = pos[0], y = pos[1] - slide;
             List<Row> rows = rows(CATEGORIES[c]);
-            int h = HEAD + rows.size() * ROW + 6;
-            rounded(g, x + 2, y + 3, W, h, 0x55000000);
-            rounded(g, x, y, W, h, 0xF20C0C16);
-            rounded(g, x, y, W, HEAD, 0xFF12121F);
-            g.fill(x + 4, y + HEAD - 1, x + W - 4, y + HEAD, accent);
-            rounded(g, x + 3, y + 2, 16, 16, fade(accent, 0.45f));
+            int h = rows.size() * ROW + 6;
+            rounded(g, x, y + HEAD - 2, W, h, 0xF00A0A14);
+            rounded(g, x, y, W, HEAD, 0xFF07070F);
+            rounded(g, x + 2, y + 2, 14, 14, fade(accent, 0.6f));
             g.pose().pushPose();
-            g.pose().translate(x + 5, y + 4, 0);
+            g.pose().translate(x + 3, y + 3, 0);
             g.pose().scale(0.75f, 0.75f, 1);
             g.renderItem(new ItemStack(ICONS[c]), 0, 0);
             g.pose().popPose();
-            g.drawCenteredString(font, CATEGORIES[c], x + W / 2 + 6, y + 6, 0xFFFFFFFF);
+            g.drawCenteredString(font, CATEGORIES[c], x + W / 2 + 6, y + 5, 0xFFFFFFFF);
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 int ry = y + HEAD + 2 + i * ROW;
@@ -204,15 +202,17 @@ class ClickGui extends Screen {
                 float level = glow.getOrDefault(id, on ? 1f : 0f);
                 level += ((on ? 1 : 0) - level) * 0.25f;
                 glow.put(id, level);
-                if (hover) rounded(g, x + 2, ry, W - 4, ROW, 0x22FFFFFF);
-                if (level > 0.02f) {
-                    rounded(g, x + 2, ry, W - 4, ROW, fade(accent, level * 0.5f));
-                    g.fill(x + 2, ry + 3, x + 4, ry + ROW - 3, fade(accent, level));
-                }
-                g.drawString(font, row.name, x + 8, ry + 3, on ? 0xFFFFFFFF : 0xFFB8B8CC);
+                if (hover) g.fill(x, ry, x + W, ry + ROW, 0x1AFFFFFF);
+                if (level > 0.02f) g.fill(x, ry, x + W, ry + ROW, fade(accent, level * 0.55f));
+                g.drawString(font, row.name, x + 6, ry + 4, on ? 0xFFFFFFFF : 0xFFC4C4D4);
             }
         }
         g.pose().popPose();
+
+        int tw = font.width("Veltrix Client");
+        rounded(g, (width - tw) / 2 - 10, 3, tw + 20, 15, 0xF007070F);
+        g.fill((width - tw) / 2 - 6, 17, (width + tw) / 2 + 6, 18, accent);
+        g.drawString(font, "Veltrix Client", (width - tw) / 2, 7, 0xFFFFFFFF);
 
         if (pages() > 1) {
             rounded(g, width / 2 - 90, height - 19, 24, 16, fade(accent, 0.6f));

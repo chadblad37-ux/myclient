@@ -39,7 +39,7 @@ class Options {
                 case HOLE_ESP -> List.of(colour(), of("Radius", 3, 16, 8, 1));
                 case BASE_FINDER -> List.of(colour(), of("Min storage", 2, 30, 5, 1));
                 case TRACERS -> List.of(of("Thickness", 1, 3, 1, 1));
-                case TARGET_HUD, MODULE_LIST -> List.of(colour());
+                case TARGET_HUD -> List.of(colour());
                 case NAMETAGS -> List.of(of("Range", 8, 128, 48, 8));
                 default -> List.of(colour(), of("Range", 8, 128, 128, 8));
             };
