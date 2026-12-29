@@ -82,7 +82,7 @@ class ClickGui extends Screen {
                 case FULLBRIGHT -> "Player";
             };
             if (!cat.equals(category)) continue;
-            String info = m.ownWorldOnly ? "Own world only" : "Key: " + m.key.getTranslatedKeyMessage().getString();
+            String info = m.ownWorldOnly ? "Own world or op" : "Key: " + m.key.getTranslatedKeyMessage().getString();
             add(rows, new Row(m.label, info, () -> m.on, () -> client.toggle(minecraft, m)));
             if (m == MyClient.Module.KILL_AURA) {
                 add(rows, new Row("Range", "Kill Aura range in blocks", () -> false, null));
@@ -90,14 +90,14 @@ class ClickGui extends Screen {
         }
         for (Cheat c : Cheat.values()) {
             if (c.category.equals(category)) {
-                add(rows, new Row(c.label, c.description + " (your world only)", () -> c.on,
-                        () -> c.on = !c.on && minecraft.hasSingleplayerServer()));
+                add(rows, new Row(c.label, c.description + " (own world or op)", () -> c.on,
+                        () -> c.on = !c.on && Gate.allowed(minecraft)));
             }
         }
         if (category.equals("Visual")) {
             for (Visual v : Visual.values()) {
-                add(rows, new Row(v.label, v.description + " (your world only)", () -> v.on,
-                        () -> v.on = !v.on && minecraft.hasSingleplayerServer()));
+                add(rows, new Row(v.label, v.description + " (own world or op)", () -> v.on,
+                        () -> v.on = !v.on && Gate.allowed(minecraft)));
             }
         }
         for (Extra e : Extra.values()) {

@@ -11,8 +11,8 @@ INSTALL
 2. Put rekt-client-2.0.0.jar and Fabric API for 1.21.4 in your .minecraft/mods folder.
 
 KEYS (change in Options > Controls)
-R  Kill Aura   (own world / LAN host only)
-Y  Auto Hit    (own world / LAN host only)
+R  Kill Aura   (own world, LAN host or server op)
+Y  Auto Hit    (own world, LAN host or server op)
 H  Auto Sprint
 G  Fly         (double-tap jump)
 N  No Fall

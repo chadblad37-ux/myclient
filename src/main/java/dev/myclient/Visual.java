@@ -61,7 +61,7 @@ enum Visual {
     private static int ticks;
 
     static void tick(Minecraft mc) {
-        if (mc.player == null || mc.level == null || !mc.hasSingleplayerServer()) {
+        if (mc.player == null || mc.level == null || !Gate.allowed(mc)) {
             for (Visual v : values()) v.on = false;
             blocks.clear();
             bases.clear();
@@ -175,7 +175,7 @@ enum Visual {
 
     static void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || mc.options.hideGui || !mc.hasSingleplayerServer()) return;
+        if (mc.player == null || mc.level == null || mc.options.hideGui || !Gate.allowed(mc)) return;
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         for (Mark mark : blocks) box(mc, g, mark.box, mark.colour, null);
         for (Entity e : mc.level.entitiesForRendering()) {

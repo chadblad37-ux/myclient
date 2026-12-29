@@ -82,7 +82,7 @@ enum Cheat {
 
     static void tick(Minecraft mc) {
         if (mc.player == null || mc.level == null || mc.gameMode == null) return;
-        boolean hosting = mc.hasSingleplayerServer();
+        boolean hosting = Gate.allowed(mc);
         for (Cheat c : values()) {
             if (!hosting) c.on = false;
             if (c.wasOn && !c.on) c.disable(mc);

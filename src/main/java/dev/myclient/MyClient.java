@@ -83,7 +83,7 @@ public class MyClient implements ClientModInitializer {
 
         for (Module m : Module.values()) {
             while (m.key.consumeClick()) toggle(mc, m);
-            if (m.ownWorldOnly && !mc.hasSingleplayerServer()) m.on = false;
+            if (m.ownWorldOnly && !Gate.allowed(mc)) m.on = false;
         }
 
         if (mc.screen == null) combat(mc);
@@ -104,8 +104,8 @@ public class MyClient implements ClientModInitializer {
     }
 
     void toggle(Minecraft mc, Module m) {
-        if (m.ownWorldOnly && !mc.hasSingleplayerServer()) {
-            mc.player.displayClientMessage(Component.literal(m.label + " only works in your own world"), true);
+        if (m.ownWorldOnly && !Gate.allowed(mc)) {
+            mc.player.displayClientMessage(Component.literal(m.label + " needs your own world or operator"), true);
             return;
         }
         m.on = !m.on;
