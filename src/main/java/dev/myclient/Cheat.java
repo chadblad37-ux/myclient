@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.InteractionHand;
@@ -30,6 +31,7 @@ import java.util.function.Predicate;
 
 /** Extra combat and movement modules. They only run in a world you host (solo or LAN). */
 enum Cheat {
+    AIM_ASSIST("Aim Assist", "Combat", "Gently turns you toward a target in view"),
     AUTO_TOTEM("Auto Totem", "Combat", "Keeps a totem in your offhand"),
     AUTO_GAP("Auto Gap", "Combat", "Eats a hotbar golden apple at low health"),
     AUTO_WEAPON("Auto Weapon", "Combat", "Picks a sword or axe when aiming at a target"),
@@ -45,7 +47,7 @@ enum Cheat {
     AUTO_ARMOR("Auto Armor", "Player", "Fills empty armor slots"),
     AUTO_EAT("Auto Eat", "Player", "Eats hotbar food when hungry"),
     AUTO_TOOL("Auto Tool", "Player", "Picks the fastest tool while mining"),
-    SCAFFOLD("Scaffold", "Player", "Places blocks under your feet"),
+    SCAFFOLD("Scaffold", "Player", "Sneaks and places blocks under your feet"),
 
     SPEED("Speed", "Movement", "Move faster on the ground"),
     HIGH_JUMP("High Jump", "Movement", "Jump higher"),
@@ -98,6 +100,7 @@ enum Cheat {
 
     private void disable(Minecraft mc) {
         if (this == STEP) setStep(mc, 0.6);
+        if (this == SCAFFOLD) mc.options.keyShift.setDown(false);
         if (this == AUTO_WALK) mc.options.keyUp.setDown(false);
         if (this == AUTO_GAP) stopEating(mc);
         if (this == AUTO_EAT && eating) {
@@ -217,6 +220,7 @@ enum Cheat {
     private static void utility(Minecraft mc) {
         var p = mc.player;
         if (SCAFFOLD.on) {
+            mc.options.keyShift.setDown(true);
             int slot = hotbar(mc, s -> s.getItem() instanceof BlockItem);
             if (slot >= 0) place(mc, slot, BlockPos.containing(p.getX(), p.getY() - 0.5, p.getZ()));
         }
@@ -272,6 +276,7 @@ enum Cheat {
 
     private static void combat(Minecraft mc) {
         var p = mc.player;
+        if (AIM_ASSIST.on) aim(mc);
         if (AUTO_TOTEM.on && !p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && p.containerMenu == p.inventoryMenu) {
             for (int i = 0; i < 36; i++) {
                 if (!p.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) continue;
@@ -319,6 +324,25 @@ enum Cheat {
         if (CRYSTAL_AURA.on) crystal(mc, target);
         if (ANCHOR_AURA.on && !mc.level.dimensionType().respawnAnchorWorks()) anchor(mc, target);
         select(mc, old);
+    }
+
+    /** Turns part of the way each tick toward the nearest visible target within 60 degrees. */
+    private static void aim(Minecraft mc) {
+        var p = mc.player;
+        Vec3 eyes = p.getEyePosition();
+        float bestYaw = 0, bestPitch = 0;
+        double best = 5;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (!isTarget(mc, e) || p.distanceTo(e) > best || !p.hasLineOfSight(e)) continue;
+            Vec3 to = e.getBoundingBox().getCenter().subtract(eyes);
+            float yaw = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90 - p.getYRot());
+            if (Math.abs(yaw) > 60) continue;
+            bestYaw = yaw;
+            bestPitch = (float) -Math.toDegrees(Math.atan2(to.y, Math.hypot(to.x, to.z))) - p.getXRot();
+            best = p.distanceTo(e);
+        }
+        p.setYRot(p.getYRot() + bestYaw * 0.25f);
+        p.setXRot(p.getXRot() + bestPitch * 0.25f);
     }
 
     private static void crystal(Minecraft mc, LivingEntity target) {
