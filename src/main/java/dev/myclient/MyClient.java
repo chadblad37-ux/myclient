@@ -58,6 +58,8 @@ public class MyClient implements ClientModInitializer {
                         .then(ClientCommandManager.argument("blocks", DoubleArgumentType.doubleArg(1, 6))
                                 .executes(ctx -> {
                                     range = DoubleArgumentType.getDouble(ctx, "blocks");
+                                    Options.values.put("Kill Aura.Range", range);
+                                    Config.save(this);
                                     ctx.getSource().sendFeedback(Component.literal("Kill Aura range: " + range));
                                     return 1;
                                 }))));
@@ -84,6 +86,7 @@ public class MyClient implements ClientModInitializer {
         for (Module m : Module.values()) {
             while (m.key.consumeClick()) toggle(mc, m);
             if (m.ownWorldOnly && !Gate.allowed(mc)) m.on = false;
+            if (m == Module.KILL_AURA) range = Options.get("Kill Aura", "Range");
         }
 
         if (mc.screen == null) combat(mc);
@@ -91,11 +94,14 @@ public class MyClient implements ClientModInitializer {
         if (Module.SPRINT.on && mc.options.keyUp.isDown() && !mc.player.horizontalCollision) {
             mc.player.setSprinting(true);
         }
+        if (Module.FLY.on) {
+            mc.player.getAbilities().setFlyingSpeed((float) (0.05 * Options.get("Fly", "Speed")));
+        }
         if (Module.FLY.on && !mc.player.getAbilities().mayfly) {
             mc.player.getAbilities().mayfly = true;
             mc.player.onUpdateAbilities();
         }
-        if (Module.NO_FALL.on && mc.player.fallDistance > 2.5f) {
+        if (Module.NO_FALL.on && mc.player.fallDistance > Options.get("No Fall", "Fall distance")) {
             mc.player.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true, mc.player.horizontalCollision));
         }
         if (Module.FULLBRIGHT.on) {
@@ -110,6 +116,7 @@ public class MyClient implements ClientModInitializer {
         }
         m.on = !m.on;
 
+        if (!m.on && m == Module.FLY) mc.player.getAbilities().setFlyingSpeed(0.05f);
         if (!m.on && m == Module.FLY && !mc.player.isCreative() && !mc.player.isSpectator()) {
             mc.player.getAbilities().mayfly = false;
             mc.player.getAbilities().flying = false;
@@ -129,20 +136,25 @@ public class MyClient implements ClientModInitializer {
             double best = range;
             for (Entity e : mc.level.entitiesForRendering()) {
                 double distance = mc.player.distanceTo(e);
-                if (distance <= best && valid(mc, e)) {
+                if (distance <= best && valid(mc, e) && wanted("Kill Aura", e)) {
                     target = e;
                     best = distance;
                 }
             }
         }
         if (target == null && Module.AUTO_HIT.on
-                && mc.hitResult instanceof EntityHitResult hit && valid(mc, hit.getEntity())) {
+                && mc.hitResult instanceof EntityHitResult hit && valid(mc, hit.getEntity())
+                && wanted("Auto Hit", hit.getEntity())) {
             target = hit.getEntity();
         }
         if (target != null) {
             mc.gameMode.attack(mc.player, target);
             mc.player.swing(InteractionHand.MAIN_HAND);
         }
+    }
+
+    private boolean wanted(String module, Entity e) {
+        return Options.is(module, e instanceof net.minecraft.world.entity.player.Player ? "Hit players" : "Hit mobs");
     }
 
     private boolean valid(Minecraft mc, Entity e) {

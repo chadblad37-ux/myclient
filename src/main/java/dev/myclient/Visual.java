@@ -71,14 +71,17 @@ enum Visual {
     }
 
     private static int colourOf(BlockEntity be) {
-        if (be instanceof EnderChestBlockEntity) return ENDER_ESP.on ? 0xFFB040FF : 0;
-        if (be instanceof ChestBlockEntity) return CHEST_ESP.on ? 0xFFFFAA30 : 0;
-        if (be instanceof ShulkerBoxBlockEntity) return SHULKER_ESP.on ? 0xFFFF55CC : 0;
-        if (be instanceof BarrelBlockEntity) return BARREL_ESP.on ? 0xFFC08040 : 0;
-        if (be instanceof HopperBlockEntity) return HOPPER_ESP.on ? 0xFF999999 : 0;
-        if (be instanceof AbstractFurnaceBlockEntity) return FURNACE_ESP.on ? 0xFFFF5533 : 0;
-        if (be instanceof SpawnerBlockEntity) return SPAWNER_ESP.on ? 0xFF44FF88 : 0;
-        return 0;
+        Visual v = moduleOf(be);
+        if (v == null || !v.on) return 0;
+        return Options.colour(v.label, switch (v) {
+            case ENDER_ESP -> 0xFFB040FF;
+            case CHEST_ESP -> 0xFFFFAA30;
+            case SHULKER_ESP -> 0xFFFF55CC;
+            case BARREL_ESP -> 0xFFC08040;
+            case HOPPER_ESP -> 0xFF999999;
+            case FURNACE_ESP -> 0xFFFF5533;
+            default -> 0xFF44FF88;
+        });
     }
 
     private static void scan(Minecraft mc) {
@@ -93,27 +96,29 @@ enum Visual {
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
                     if (be instanceof BaseContainerBlockEntity || be instanceof EnderChestBlockEntity) storage++;
                     int colour = colourOf(be);
-                    if (colour != 0 && blocks.size() < 300) blocks.add(new Mark(new AABB(be.getBlockPos()), colour));
+                    if (colour != 0 && blocks.size() < 300 && inRange(mc, be)) blocks.add(new Mark(new AABB(be.getBlockPos()), colour));
                 }
-                if (BASE_FINDER.on && storage >= 5 && bases.size() < 6) {
+                if (BASE_FINDER.on && storage >= Options.get("Base Finder", "Min storage") && bases.size() < 6) {
                     bases.add("Base? " + (x * 16 + 8) + " " + (z * 16 + 8) + " (" + storage + ")");
                 }
             }
         }
         BlockPos here = mc.player.blockPosition();
         if (ORE_ESP.on) {
-            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-16, -16, -16), here.offset(16, 16, 16))) {
+            int r = (int) Options.get("Ore ESP", "Radius");
+            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-r, -r, -r), here.offset(r, r, r))) {
                 BlockState state = mc.level.getBlockState(pos);
                 int colour = state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.DEEPSLATE_DIAMOND_ORE) ? 0xFF40F0FF
                         : state.is(Blocks.ANCIENT_DEBRIS) ? 0xFFB07050 : 0;
-                if (colour != 0 && blocks.size() < 400) blocks.add(new Mark(new AABB(pos), colour));
+                if (colour != 0 && blocks.size() < 400) blocks.add(new Mark(new AABB(pos), Options.colour("Ore ESP", colour)));
             }
         }
         if (HOLE_ESP.on) {
-            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-8, -4, -8), here.offset(8, 3, 8))) {
+            int r = (int) Options.get("Hole ESP", "Radius");
+            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-r, -4, -r), here.offset(r, 3, r))) {
                 if (mc.level.isEmptyBlock(pos) && mc.level.isEmptyBlock(pos.above()) && safe(mc, pos.below())
                         && safe(mc, pos.north()) && safe(mc, pos.south()) && safe(mc, pos.east()) && safe(mc, pos.west())) {
-                    blocks.add(new Mark(new AABB(pos).contract(0, 0.9, 0), 0xFF55FF55));
+                    blocks.add(new Mark(new AABB(pos).contract(0, 0.9, 0), Options.colour("Hole ESP", 0xFF55FF55)));
                 }
             }
         }
@@ -124,13 +129,33 @@ enum Visual {
         return state.is(Blocks.OBSIDIAN) || state.is(Blocks.BEDROCK);
     }
 
+    private static boolean inRange(Minecraft mc, BlockEntity be) {
+        Visual v = moduleOf(be);
+        return v != null && Math.sqrt(mc.player.blockPosition().distSqr(be.getBlockPos())) <= Options.get(v.label, "Range");
+    }
+
+    private static Visual moduleOf(BlockEntity be) {
+        if (be instanceof EnderChestBlockEntity) return ENDER_ESP;
+        if (be instanceof ChestBlockEntity) return CHEST_ESP;
+        if (be instanceof ShulkerBoxBlockEntity) return SHULKER_ESP;
+        if (be instanceof BarrelBlockEntity) return BARREL_ESP;
+        if (be instanceof HopperBlockEntity) return HOPPER_ESP;
+        if (be instanceof AbstractFurnaceBlockEntity) return FURNACE_ESP;
+        if (be instanceof SpawnerBlockEntity) return SPAWNER_ESP;
+        return null;
+    }
+
     private static int colourOf(Entity e) {
-        if (e instanceof Player) return PLAYER_ESP.on ? 0xFFFF4466 : 0;
-        if (e instanceof Enemy) return MOB_ESP.on ? 0xFFFF8833 : 0;
-        if (e instanceof Animal) return ANIMAL_ESP.on ? 0xFF66FF66 : 0;
-        if (e instanceof ItemEntity) return ITEM_ESP.on ? 0xFF55DDFF : 0;
-        if (e instanceof EndCrystal) return CRYSTAL_ESP.on ? 0xFFDD66FF : 0;
-        return 0;
+        Visual v = e instanceof Player ? PLAYER_ESP : e instanceof Enemy ? MOB_ESP : e instanceof Animal ? ANIMAL_ESP
+                : e instanceof ItemEntity ? ITEM_ESP : e instanceof EndCrystal ? CRYSTAL_ESP : null;
+        if (v == null || !v.on || Minecraft.getInstance().player.distanceTo(e) > Options.get(v.label, "Range")) return 0;
+        return Options.colour(v.label, switch (v) {
+            case PLAYER_ESP -> 0xFFFF4466;
+            case MOB_ESP -> 0xFFFF8833;
+            case ANIMAL_ESP -> 0xFF66FF66;
+            case ITEM_ESP -> 0xFF55DDFF;
+            default -> 0xFFDD66FF;
+        });
     }
 
     /** Screen position of a world point, or null when it is behind the camera. */
@@ -165,10 +190,11 @@ enum Visual {
         if (TRACERS.on) {
             float fromX = g.guiWidth() / 2f, fromY = g.guiHeight() / 2f;
             float dx = x + w / 2f - fromX, dy = y + h / 2f - fromY;
+            int thick = (int) Options.get("Tracers", "Thickness");
             int steps = (int) Math.min(600, Math.max(Math.abs(dx), Math.abs(dy)));
             for (int i = 0; i < steps; i += 2) {
                 int px = (int) (fromX + dx * i / steps), py = (int) (fromY + dy * i / steps);
-                g.fill(px, py, px + 1, py + 1, colour);
+                g.fill(px, py, px + thick, py + thick, colour);
             }
         }
     }
@@ -181,7 +207,7 @@ enum Visual {
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e == mc.player) continue;
             int colour = colourOf(e);
-            boolean tag = NAMETAGS.on && e instanceof LivingEntity && mc.player.distanceTo(e) < 48;
+            boolean tag = NAMETAGS.on && e instanceof LivingEntity && mc.player.distanceTo(e) < Options.get("Nametags", "Range");
             if (colour == 0 && !tag) continue;
             AABB box = e.getBoundingBox().move(e.getPosition(partial).subtract(e.position()));
             String name = tag ? String.format("%s %.0f", e.getName().getString(), ((LivingEntity) e).getHealth()) : null;
@@ -189,7 +215,7 @@ enum Visual {
         }
         int y = g.guiHeight() / 2 - 30;
         for (String base : bases) {
-            g.drawString(mc.font, base, 4, y, 0xFFFFCC55);
+            g.drawString(mc.font, base, 4, y, Options.colour("Base Finder", 0xFFFFCC55));
             y += 10;
         }
         if (TARGET_HUD.on && mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity t) {
@@ -198,13 +224,13 @@ enum Visual {
             g.drawString(mc.font, t.getName().getString(), x + 5, ty + 5, 0xFFFFFFFF);
             g.fill(x + 5, ty + 18, x + 105, ty + 22, 0xFF333344);
             g.fill(x + 5, ty + 18, x + 5 + (int) (100 * Math.min(1, t.getHealth() / t.getMaxHealth())), ty + 22,
-                    ClickGui.ACCENTS[Config.accent]);
+                    Options.colour("Target HUD", ClickGui.ACCENTS[Config.accent]));
         }
         if (MODULE_LIST.on) {
             int ly = 4 + 10 * MyClient.Module.values().length;
             for (Cheat c : Cheat.values()) {
                 if (c.on && ly < g.guiHeight() - 40) {
-                    g.drawString(mc.font, c.label, 4, ly, ClickGui.ACCENTS[Config.accent]);
+                    g.drawString(mc.font, c.label, 4, ly, Options.colour("Module List", ClickGui.ACCENTS[Config.accent]));
                     ly += 10;
                 }
             }

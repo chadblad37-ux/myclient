@@ -19,6 +19,7 @@ class Config {
         Set<String> enabled = new HashSet<>();
         double range = 4.0;
         int accent = 0;
+        java.util.Map<String, Double> options = new java.util.HashMap<>();
     }
 
     static int accent;
@@ -28,6 +29,7 @@ class Config {
         try {
             Data data = GSON.fromJson(Files.readString(FILE), Data.class);
             if (data == null || data.enabled == null) return;
+            if (data.options != null) Options.values.putAll(data.options);
             for (Extra e : Extra.values()) e.on = data.enabled.contains(e.name());
             client.range = Math.max(1, Math.min(6, data.range));
             accent = Math.floorMod(data.accent, ClickGui.ACCENTS.length);
@@ -41,6 +43,7 @@ class Config {
         for (Extra e : Extra.values()) if (e.on) data.enabled.add(e.name());
         data.range = client.range;
         data.accent = accent;
+        data.options.putAll(Options.values);
         try {
             Files.writeString(FILE, GSON.toJson(data));
         } catch (IOException ex) {

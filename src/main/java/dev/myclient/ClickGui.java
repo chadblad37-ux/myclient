@@ -17,7 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
-/** Rounded, draggable columns with icons. Arrows switch page on small screens. */
+/** Right click or hold a module for its settings.
+ * Rounded, draggable columns with icons. Arrows switch page on small screens. */
 class ClickGui extends Screen {
     static final int[] ACCENTS = {0xFF7A3DE0, 0xFFE0E0E0, 0xFF2FA8D8, 0xFF2FBF6A, 0xFFD8437A};
     private static final String[] CATEGORIES =
@@ -37,6 +38,13 @@ class ClickGui extends Screen {
     private EditBox search;
     private int dragging = -1, dragX, dragY;
     private boolean listening, sliding;
+    // Settings popup
+    private Row popup;
+    private boolean binding;
+    private Options.Setting adjusting;
+    // Long press does the same as right click, for touch screens
+    private Row pressedRow;
+    private long pressedAt;
 
     ClickGui(MyClient client) {
         super(Component.literal("Rekt Client"));
@@ -113,8 +121,9 @@ class ClickGui extends Screen {
                 for (Visual v : Visual.values()) v.on = false;
                 for (MyClient.Module m : MyClient.Module.values()) if (m.on) client.toggle(minecraft, m);
             }));
-            add(rows, new Row("Reset Layout", "Puts the panels back", () -> false, () -> {
+            add(rows, new Row("Reset Layout", "Restores panels and module settings", () -> false, () -> {
                 for (int[] offset : OFFSET) offset[0] = offset[1] = 0;
+                Options.values.clear();
             }));
         }
         return rows;
@@ -143,6 +152,14 @@ class ClickGui extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        if (pressedRow != null && System.currentTimeMillis() - pressedAt > 450) {
+            popup = pressedRow;
+            pressedRow = null;
+        }
+        if (popup != null) {
+            popup(g, mouseX, mouseY);
+            return;
+        }
         super.render(g, mouseX, mouseY, delta);
         int accent = ACCENTS[Config.accent];
         float s = scale();
@@ -206,13 +223,107 @@ class ClickGui extends Screen {
         if (tip != null) g.drawCenteredString(font, tip, width / 2, height - 30, 0xFFFFFFFF);
     }
 
+    private static final int PW = 190;
+
+    private int popupHeight() {
+        return 62 + 18 * (Options.of(popup.name).size());
+    }
+
+    private String format(Options.Setting s, double value) {
+        if (s.name().equals("Colour")) return Options.COLOURS[(int) value];
+        if (s.min() == 0 && s.max() == 1) return value > 0.5 ? "On" : "Off";
+        return s.step() >= 1 ? String.valueOf((int) value) : String.format("%.2f", value);
+    }
+
+    private MyClient.Module original() {
+        for (MyClient.Module m : MyClient.Module.values()) if (m.label.equals(popup.name)) return m;
+        return null;
+    }
+
+    private String keyName() {
+        if (binding) return "Press a key...";
+        if (original() != null) return original().key.getTranslatedKeyMessage().getString();
+        int key = Options.key(popup.name);
+        return key < 0 ? "None" : InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
+    }
+
+    private void popup(GuiGraphics g, int mouseX, int mouseY) {
+        int accent = ACCENTS[Config.accent];
+        int h = popupHeight(), x = (width - PW) / 2, y = (height - h) / 2;
+        rounded(g, x, y, PW, h, 0xF50C0C16);
+        g.fill(x + 6, y + 18, x + PW - 6, y + 19, accent);
+        g.drawCenteredString(font, popup.name, x + PW / 2, y + 6, 0xFFFFFFFF);
+        g.drawString(font, "x", x + PW - 14, y + 6, 0xFFFF6677);
+        int ry = y + 24;
+        g.drawString(font, "Enabled", x + 8, ry + 4, 0xFFB8B8CC);
+        g.drawString(font, popup.on.getAsBoolean() ? "On" : "Off", x + PW - 60, ry + 4, accent);
+        ry += 18;
+        g.drawString(font, "Keybind", x + 8, ry + 4, 0xFFB8B8CC);
+        g.drawString(font, keyName(), x + PW - 60, ry + 4, accent);
+        ry += 18;
+        for (Options.Setting s : Options.of(popup.name)) {
+            double value = Options.get(popup.name, s.name());
+            g.drawString(font, s.name(), x + 8, ry + 4, 0xFFB8B8CC);
+            g.drawString(font, format(s, value), x + PW - 46, ry + 4, 0xFFFFFFFF);
+            g.fill(x + 90, ry + 7, x + PW - 52, ry + 9, 0xFF33334A);
+            g.fill(x + 90, ry + 7, x + 90 + (int) ((value - s.min()) / (s.max() - s.min()) * (PW - 142)), ry + 9, accent);
+            ry += 18;
+        }
+    }
+
+    private void adjust(Options.Setting s, double mouseX) {
+        double part = Math.max(0, Math.min(1, (mouseX - (width - PW) / 2.0 - 90) / (PW - 142)));
+        double value = s.min() + Math.round(part * (s.max() - s.min()) / s.step()) * s.step();
+        Options.values.put(popup.name + "." + s.name(), value);
+        if (popup.name.equals("Kill Aura") && s.name().equals("Range")) client.range = value;
+    }
+
+    private void closePopup() {
+        popup = null;
+        binding = false;
+        adjusting = null;
+        Config.save(client);
+    }
+
+    private boolean popupClicked(double mouseX, double mouseY, int button) {
+        int h = popupHeight(), x = (width - PW) / 2, y = (height - h) / 2;
+        boolean outside = mouseX < x || mouseX >= x + PW || mouseY < y || mouseY >= y + h;
+        if (button == 1 || outside || (mouseY < y + 20 && mouseX >= x + PW - 22)) {
+            closePopup();
+            return true;
+        }
+        int row = (int) Math.floor((mouseY - y - 24) / 18);
+        if (row == 0) popup.click.run();
+        if (row == 1) binding = true;
+        List<Options.Setting> settings = Options.of(popup.name);
+        if (row >= 2 && row - 2 < settings.size()) {
+            Options.Setting s = settings.get(row - 2);
+            if (s.name().equals("Colour") || (s.min() == 0 && s.max() == 1)) {
+                Options.values.put(popup.name + "." + s.name(), (Options.get(popup.name, s.name()) + 1) % (s.max() + 1));
+            } else {
+                adjusting = s;
+                adjust(s, mouseX);
+            }
+        }
+        Config.save(client);
+        return true;
+    }
+
+    /** Settings rows are buttons, not modules. */
+    private boolean isModule(Row row) {
+        return row.click != null && !row.name.equals("Accent Colour") && !row.name.equals("Menu Key")
+                && !row.name.equals("Panic") && !row.name.equals("Reset Layout");
+    }
+
     private void slide(double x, int[] pos) {
         double part = Math.max(0, Math.min(1, (x - pos[0] - 6) / (W - 12)));
         client.range = Math.round((1 + part * 5) * 10) / 10.0;
+        Options.values.put("Kill Aura.Range", client.range);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (popup != null) return popupClicked(mouseX, mouseY, button);
         if (button == 0 && pages() > 1 && mouseY >= height - 19) {
             if (mouseX >= width / 2.0 - 90 && mouseX < width / 2.0 - 66) {
                 page = (page + pages() - 1) % pages();
@@ -224,7 +335,7 @@ class ClickGui extends Screen {
             }
         }
         double x = mouseX / scale(), y = mouseY / scale();
-        for (int c = CATEGORIES.length - 1; button == 0 && c >= 0; c--) {
+        for (int c = CATEGORIES.length - 1; button <= 1 && c >= 0; c--) {
             int[] pos = at(c);
             if (pos == null) continue;
             List<Row> rows = rows(CATEGORIES[c]);
@@ -240,6 +351,12 @@ class ClickGui extends Screen {
                 if (rows.get(i).click == null) {
                     sliding = true;
                     slide(x, pos);
+                } else if (button == 1) {
+                    if (isModule(rows.get(i))) popup = rows.get(i);
+                } else if (isModule(rows.get(i))) {
+                    // Toggles on release, so holding can open settings instead
+                    pressedRow = rows.get(i);
+                    pressedAt = System.currentTimeMillis();
                 } else {
                     rows.get(i).click.run();
                     Config.save(client);
@@ -252,6 +369,10 @@ class ClickGui extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        if (popup != null) {
+            if (adjusting != null) adjust(adjusting, mouseX);
+            return true;
+        }
         float s = scale();
         if (dragging >= 0) {
             OFFSET[dragging][0] = (int) (mouseX / s) - dragX;
@@ -268,6 +389,12 @@ class ClickGui extends Screen {
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (pressedRow != null) {
+            pressedRow.click.run();
+            pressedRow = null;
+            Config.save(client);
+        }
+        adjusting = null;
         dragging = -1;
         sliding = false;
         return super.mouseReleased(x, y, button);
@@ -281,6 +408,23 @@ class ClickGui extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (popup != null) {
+            if (binding) {
+                binding = false;
+                MyClient.Module m = original();
+                if (m != null) {
+                    m.key.setKey(key == GLFW.GLFW_KEY_ESCAPE ? InputConstants.UNKNOWN : InputConstants.getKey(key, scan));
+                    KeyMapping.resetMapping();
+                    minecraft.options.save();
+                } else {
+                    Options.values.put(popup.name + ".key", key == GLFW.GLFW_KEY_ESCAPE ? -1.0 : key);
+                }
+                Config.save(client);
+            } else if (key == GLFW.GLFW_KEY_ESCAPE) {
+                closePopup();
+            }
+            return true;
+        }
         if (listening) {
             if (key != GLFW.GLFW_KEY_ESCAPE) bind(InputConstants.getKey(key, scan));
             listening = false;

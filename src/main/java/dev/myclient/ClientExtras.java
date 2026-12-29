@@ -16,6 +16,7 @@ import org.lwjgl.glfw.GLFW;
 class ClientExtras {
     static KeyMapping guiKey;
     private static boolean warned;
+    private static int deadTicks;
     static String lastDeath;
 
     static void init(MyClient client) {
@@ -23,6 +24,7 @@ class ClientExtras {
                 "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Rekt Client"));
         Config.load(client);
         ClientTickEvents.END_CLIENT_TICK.register(Cheat::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(Options::tickKeys);
         ClientTickEvents.END_CLIENT_TICK.register(Visual::tick);
         HudRenderCallback.EVENT.register((graphics, delta) -> Visual.hud(graphics));
 
@@ -35,14 +37,15 @@ class ClientExtras {
                 lastDeath = String.format("Died at %d %d %d", mc.player.getBlockX(),
                         mc.player.getBlockY(), mc.player.getBlockZ());
             }
-            if (Extra.RESPAWN.on && mc.screen instanceof DeathScreen) {
+            deadTicks = mc.screen instanceof DeathScreen ? deadTicks + 1 : 0;
+            if (Extra.RESPAWN.on && deadTicks > 20 * Options.get("Auto Respawn", "Delay seconds")) {
                 mc.player.respawn();
                 mc.setScreen(null);
             }
             if (Extra.DURABILITY.on) {
                 ItemStack held = mc.player.getMainHandItem();
                 boolean low = held.isDamageableItem()
-                        && held.getMaxDamage() - held.getDamageValue() <= held.getMaxDamage() / 10;
+                        && held.getMaxDamage() - held.getDamageValue() <= held.getMaxDamage() * Options.get("Low Tool Alert", "Warn at percent") / 100;
                 if (low && !warned) {
                     mc.player.displayClientMessage(Component.literal("Your held item is about to break!"), true);
                 }
@@ -65,15 +68,17 @@ class ClientExtras {
                 y = 4;
                 column += 110;
             }
-            y = line(g, text, y, column);
+            y = line(g, text, y, column, Options.colour(e.label, ClickGui.ACCENTS[Config.accent]));
         }
         if (Extra.CROSSHAIR.on && mc.screen == null) {
             int x = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-            g.fill(x - 1, cy - 1, x + 1, cy + 1, ClickGui.ACCENTS[Config.accent]);
+            int size = (int) Options.get("Crosshair Dot", "Size");
+            g.fill(x - size, cy - size, x + size, cy + size,
+                    Options.colour("Crosshair Dot", ClickGui.ACCENTS[Config.accent]));
         }
         if (Extra.ARMOR.on) {
             // Bottom right, clear of the text lines
-            int x = g.guiWidth() - 20, armorY = g.guiHeight() - 76;
+            int x = g.guiWidth() - 20, armorY = g.guiHeight() - (int) Options.get("Armor HUD", "Height");
             for (EquipmentSlot slot : new EquipmentSlot[]{
                     EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                 ItemStack stack = mc.player.getItemBySlot(slot);
@@ -86,9 +91,9 @@ class ClientExtras {
         }
     }
 
-    private static int line(GuiGraphics g, String text, int y, int column) {
+    private static int line(GuiGraphics g, String text, int y, int column, int colour) {
         Minecraft mc = Minecraft.getInstance();
-        g.drawString(mc.font, text, g.guiWidth() - mc.font.width(text) - 4 - column, y, ClickGui.ACCENTS[Config.accent]);
+        g.drawString(mc.font, text, g.guiWidth() - mc.font.width(text) - 4 - column, y, colour);
         return y + 10;
     }
 }

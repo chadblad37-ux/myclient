@@ -119,13 +119,13 @@ enum Cheat {
         boolean forward = mc.options.keyUp.isDown();
         boolean jump = mc.options.keyJump.isDown();
         boolean flying = p.getAbilities().flying;
-        if (STEP.on) setStep(mc, 1.1);
+        if (STEP.on) setStep(mc, Options.get("Step", "Height"));
         if (AUTO_WALK.on && mc.screen == null) mc.options.keyUp.setDown(true);
         if (flying || p.isPassenger()) return;
 
         Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
         Vec3 v = p.getDeltaMovement();
-        if (SPEED.on && forward && p.onGround()) v = new Vec3(look.x * 0.42, v.y, look.z * 0.42);
+        if (SPEED.on && forward && p.onGround()) v = new Vec3(look.x * Options.get("Speed", "Speed"), v.y, look.z * Options.get("Speed", "Speed"));
         if (BUNNY_HOP.on && forward && p.onGround() && !jump) {
             p.jumpFromGround();
             v = p.getDeltaMovement();
@@ -136,23 +136,23 @@ enum Cheat {
             v = p.getDeltaMovement();
         }
         boolean pressed = jump && !jumpWasDown;
-        if (HIGH_JUMP.on && jump && p.onGround()) v = new Vec3(v.x, 0.7, v.z);
+        if (HIGH_JUMP.on && jump && p.onGround()) v = new Vec3(v.x, Options.get("High Jump", "Power"), v.z);
         if (LONG_JUMP.on && pressed && p.onGround() && forward) {
-            v = new Vec3(look.x * 0.9, Math.max(v.y, 0.42), look.z * 0.9);
+            v = new Vec3(look.x * Options.get("Long Jump", "Power"), Math.max(v.y, 0.42), look.z * Options.get("Long Jump", "Power"));
         }
-        if (AIR_JUMP.on && pressed && !p.onGround() && !p.isInWater()) v = new Vec3(v.x, 0.42, v.z);
-        if (SPIDER.on && p.horizontalCollision) v = new Vec3(v.x, 0.25, v.z);
-        if (FAST_LADDER.on && p.onClimbable() && (p.horizontalCollision || jump)) v = new Vec3(v.x, 0.3, v.z);
-        if (GLIDE.on && !p.onGround() && !p.isInWater() && v.y < -0.1) v = new Vec3(v.x, -0.1, v.z);
+        if (AIR_JUMP.on && pressed && !p.onGround() && !p.isInWater()) v = new Vec3(v.x, Options.get("Air Jump", "Power"), v.z);
+        if (SPIDER.on && p.horizontalCollision) v = new Vec3(v.x, Options.get("Spider", "Speed"), v.z);
+        if (FAST_LADDER.on && p.onClimbable() && (p.horizontalCollision || jump)) v = new Vec3(v.x, Options.get("Fast Ladder", "Speed"), v.z);
+        if (GLIDE.on && !p.onGround() && !p.isInWater() && v.y < -Options.get("Glide", "Fall speed")) v = new Vec3(v.x, -Options.get("Glide", "Fall speed"), v.z);
         if (FAST_FALL.on && !GLIDE.on && !p.onGround() && !p.isInWater() && v.y < 0 && v.y > -1.5) {
-            v = v.add(0, -0.2, 0);
+            v = v.add(0, -Options.get("Fast Fall", "Pull"), 0);
         }
         if (p.isInWater()) {
-            if (JESUS.on && !p.isShiftKeyDown()) v = new Vec3(v.x, 0.1, v.z);
+            if (JESUS.on && !p.isShiftKeyDown()) v = new Vec3(v.x, Options.get("Water Float", "Rise speed"), v.z);
             if (AUTO_SWIM.on && forward) p.setSprinting(true);
-            if (FAST_SWIM.on && forward) v = new Vec3(look.x * 0.3, v.y, look.z * 0.3);
+            if (FAST_SWIM.on && forward) v = new Vec3(look.x * Options.get("Fast Swim", "Speed"), v.y, look.z * Options.get("Fast Swim", "Speed"));
         }
-        if (ANTI_VOID.on && p.getY() < mc.level.getMinY()) v = new Vec3(v.x, 1, v.z);
+        if (ANTI_VOID.on && p.getY() < mc.level.getMinY()) v = new Vec3(v.x, Options.get("Anti Void", "Power"), v.z);
         p.setDeltaMovement(v);
     }
 
@@ -200,6 +200,10 @@ enum Cheat {
 
     private static boolean eating;
 
+    private static boolean due(Cheat c) {
+        return c.on && ticks % (int) Options.get(c.label, "Delay ticks") == 0;
+    }
+
     private static void place(Minecraft mc, Item item, BlockPos pos) {
         int slot = hotbar(mc, item);
         if (slot >= 0) place(mc, slot, pos);
@@ -220,7 +224,7 @@ enum Cheat {
     private static void utility(Minecraft mc) {
         var p = mc.player;
         if (SCAFFOLD.on) {
-            mc.options.keyShift.setDown(true);
+            mc.options.keyShift.setDown(Options.is("Scaffold", "Sneak"));
             int slot = hotbar(mc, s -> s.getItem() instanceof BlockItem);
             if (slot >= 0) place(mc, slot, BlockPos.containing(p.getX(), p.getY() - 0.5, p.getZ()));
         }
@@ -235,7 +239,7 @@ enum Cheat {
         }
         if (AUTO_EAT.on) {
             int food = hotbar(mc, s -> s.has(DataComponents.FOOD) && !s.is(Items.GOLDEN_APPLE));
-            boolean hungry = p.getFoodData().getFoodLevel() <= 14 && food >= 0;
+            boolean hungry = p.getFoodData().getFoodLevel() <= Options.get("Auto Eat", "Food below") && food >= 0;
             if (hungry) {
                 select(mc, food);
                 mc.options.keyUse.setDown(true);
@@ -245,15 +249,15 @@ enum Cheat {
                 eating = false;
             }
         }
-        if (ticks % 4 != 0 || p.isUsingItem()) return;
+        if (p.isUsingItem()) return;
         BlockPos feet = p.blockPosition();
-        if (SURROUND.on && p.onGround()) {
+        if (due(SURROUND) && p.onGround()) {
             for (Direction side : Direction.Plane.HORIZONTAL) place(mc, Items.OBSIDIAN, feet.relative(side));
         }
-        if (SELF_TRAP.on) place(mc, Items.OBSIDIAN, feet.above(2));
-        LivingEntity target = AUTO_WEB.on ? nearest(mc, 4.5) : null;
+        if (due(SELF_TRAP)) place(mc, Items.OBSIDIAN, feet.above(2));
+        LivingEntity target = due(AUTO_WEB) ? nearest(mc, Options.get("Auto Web", "Range")) : null;
         if (target != null) place(mc, Items.COBWEB, target.blockPosition());
-        if (AUTO_XP.on) {
+        if (due(AUTO_XP)) {
             int bottle = hotbar(mc, Items.EXPERIENCE_BOTTLE);
             if (bottle >= 0) {
                 int old = p.getInventory().selected;
@@ -262,7 +266,7 @@ enum Cheat {
                 select(mc, old);
             }
         }
-        if (AUTO_ARMOR.on && p.containerMenu == p.inventoryMenu) {
+        if (due(AUTO_ARMOR) && p.containerMenu == p.inventoryMenu) {
             for (int i = 0; i < 36; i++) {
                 var worn = p.getInventory().getItem(i).get(DataComponents.EQUIPPABLE);
                 if (worn == null || worn.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR
@@ -277,7 +281,7 @@ enum Cheat {
     private static void combat(Minecraft mc) {
         var p = mc.player;
         if (AIM_ASSIST.on) aim(mc);
-        if (AUTO_TOTEM.on && !p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && p.containerMenu == p.inventoryMenu) {
+        if (AUTO_TOTEM.on && p.getHealth() <= Options.get("Auto Totem", "Health below") && !p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && p.containerMenu == p.inventoryMenu) {
             for (int i = 0; i < 36; i++) {
                 if (!p.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) continue;
                 // Inventory menu numbers the hotbar 36-44; button 40 swaps with the offhand
@@ -288,9 +292,9 @@ enum Cheat {
         }
         if (AUTO_GAP.on) {
             int gap = hotbar(mc, Items.GOLDEN_APPLE);
-            if (p.getHealth() <= 10 && gap >= 0 && slotBeforeGap < 0) slotBeforeGap = p.getInventory().selected;
+            if (p.getHealth() <= Options.get("Auto Gap", "Health below") && gap >= 0 && slotBeforeGap < 0) slotBeforeGap = p.getInventory().selected;
             if (slotBeforeGap >= 0) {
-                if (p.getHealth() > 14 || gap < 0) {
+                if (p.getHealth() > Options.get("Auto Gap", "Health below") + 4 || gap < 0) {
                     stopEating(mc);
                 } else {
                     select(mc, gap);
@@ -309,20 +313,25 @@ enum Cheat {
             }
             AUTO_PEARL.on = false;
         }
-        if (AUTO_BOW.on && p.isUsingItem() && p.getUseItem().is(Items.BOW) && p.getTicksUsingItem() >= 20) {
+        if (AUTO_BOW.on && p.isUsingItem() && p.getUseItem().is(Items.BOW) && p.getTicksUsingItem() >= Options.get("Auto Bow", "Draw ticks")) {
             mc.gameMode.releaseUsingItem(p);
         }
         if (AUTO_WEAPON.on && mc.hitResult instanceof EntityHitResult hit && isTarget(mc, hit.getEntity())) {
-            int weapon = hotbar(mc, s -> s.getItem() instanceof SwordItem);
-            if (weapon < 0) weapon = hotbar(mc, s -> s.getItem() instanceof AxeItem);
+            boolean axe = Options.is("Auto Weapon", "Prefer axe");
+            int weapon = hotbar(mc, s -> axe ? s.getItem() instanceof AxeItem : s.getItem() instanceof SwordItem);
+            if (weapon < 0) weapon = hotbar(mc, s -> s.getItem() instanceof SwordItem || s.getItem() instanceof AxeItem);
             if (weapon >= 0) select(mc, weapon);
         }
-        if (ticks % 5 != 0 || p.isUsingItem()) return;
-        LivingEntity target = nearest(mc, 6);
-        if (target == null) return;
+        if (p.isUsingItem()) return;
         int old = p.getInventory().selected;
-        if (CRYSTAL_AURA.on) crystal(mc, target);
-        if (ANCHOR_AURA.on && !mc.level.dimensionType().respawnAnchorWorks()) anchor(mc, target);
+        if (due(CRYSTAL_AURA)) {
+            LivingEntity target = nearest(mc, Options.get("Crystal Aura", "Range"));
+            if (target != null) crystal(mc, target);
+        }
+        if (due(ANCHOR_AURA) && !mc.level.dimensionType().respawnAnchorWorks()) {
+            LivingEntity target = nearest(mc, Options.get("Anchor Aura", "Range"));
+            if (target != null) anchor(mc, target);
+        }
         select(mc, old);
     }
 
@@ -331,18 +340,19 @@ enum Cheat {
         var p = mc.player;
         Vec3 eyes = p.getEyePosition();
         float bestYaw = 0, bestPitch = 0;
-        double best = 5;
+        double best = Options.get("Aim Assist", "Range");
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!isTarget(mc, e) || p.distanceTo(e) > best || !p.hasLineOfSight(e)) continue;
             Vec3 to = e.getBoundingBox().getCenter().subtract(eyes);
             float yaw = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90 - p.getYRot());
-            if (Math.abs(yaw) > 60) continue;
+            if (Math.abs(yaw) > Options.get("Aim Assist", "Angle")) continue;
             bestYaw = yaw;
             bestPitch = (float) -Math.toDegrees(Math.atan2(to.y, Math.hypot(to.x, to.z))) - p.getXRot();
             best = p.distanceTo(e);
         }
-        p.setYRot(p.getYRot() + bestYaw * 0.25f);
-        p.setXRot(p.getXRot() + bestPitch * 0.25f);
+        float strength = (float) Options.get("Aim Assist", "Strength");
+        p.setYRot(p.getYRot() + bestYaw * strength);
+        p.setXRot(p.getXRot() + bestPitch * strength);
     }
 
     private static void crystal(Minecraft mc, LivingEntity target) {
