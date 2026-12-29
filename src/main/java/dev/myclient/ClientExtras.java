@@ -23,6 +23,8 @@ class ClientExtras {
                 "Open Menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Rekt Client"));
         Config.load(client);
         ClientTickEvents.END_CLIENT_TICK.register(Cheat::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(Visual::tick);
+        HudRenderCallback.EVENT.register((graphics, delta) -> Visual.hud(graphics));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (guiKey.consumeClick()) {

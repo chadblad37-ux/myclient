@@ -3,6 +3,9 @@ package dev.myclient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,6 +37,15 @@ enum Cheat {
     AUTO_BOW("Auto Bow", "Combat", "Releases the bow when fully drawn"),
     CRYSTAL_AURA("Crystal Aura", "Combat", "Places and hits crystals on obsidian near targets"),
     ANCHOR_AURA("Anchor Aura", "Combat", "Places, charges and pops anchors near targets"),
+
+    AUTO_WEB("Auto Web", "Combat", "Webs the nearest target"),
+    SURROUND("Surround", "Combat", "Puts obsidian around your feet"),
+    SELF_TRAP("Self Trap", "Combat", "Puts obsidian above your head"),
+    AUTO_XP("Auto XP", "Combat", "Throws XP bottles from your hotbar"),
+    AUTO_ARMOR("Auto Armor", "Player", "Fills empty armor slots"),
+    AUTO_EAT("Auto Eat", "Player", "Eats hotbar food when hungry"),
+    AUTO_TOOL("Auto Tool", "Player", "Picks the fastest tool while mining"),
+    SCAFFOLD("Scaffold", "Player", "Places blocks under your feet"),
 
     SPEED("Speed", "Movement", "Move faster on the ground"),
     HIGH_JUMP("High Jump", "Movement", "Jump higher"),
@@ -79,6 +91,7 @@ enum Cheat {
         if (!hosting) return;
         ticks++;
         move(mc);
+        if (mc.screen == null && !mc.player.isSpectator()) utility(mc);
         if (mc.screen == null && !mc.player.isSpectator()) combat(mc);
         jumpWasDown = mc.options.keyJump.isDown();
     }
@@ -87,6 +100,10 @@ enum Cheat {
         if (this == STEP) setStep(mc, 0.6);
         if (this == AUTO_WALK) mc.options.keyUp.setDown(false);
         if (this == AUTO_GAP) stopEating(mc);
+        if (this == AUTO_EAT && eating) {
+            mc.options.keyUse.setDown(false);
+            eating = false;
+        }
     }
 
     private static void setStep(Minecraft mc, double height) {
@@ -176,6 +193,81 @@ enum Cheat {
         mc.options.keyUse.setDown(false);
         select(mc, slotBeforeGap);
         slotBeforeGap = -1;
+    }
+
+    private static boolean eating;
+
+    private static void place(Minecraft mc, Item item, BlockPos pos) {
+        int slot = hotbar(mc, item);
+        if (slot >= 0) place(mc, slot, pos);
+    }
+
+    private static void place(Minecraft mc, int slot, BlockPos pos) {
+        if (!mc.level.getBlockState(pos).canBeReplaced()) return;
+        for (Direction side : Direction.values()) {
+            BlockPos neighbour = pos.relative(side);
+            if (mc.level.getBlockState(neighbour).canBeReplaced()) continue;
+            int old = mc.player.getInventory().selected;
+            use(mc, slot, neighbour, side.getOpposite());
+            select(mc, old);
+            return;
+        }
+    }
+
+    private static void utility(Minecraft mc) {
+        var p = mc.player;
+        if (SCAFFOLD.on) {
+            int slot = hotbar(mc, s -> s.getItem() instanceof BlockItem);
+            if (slot >= 0) place(mc, slot, BlockPos.containing(p.getX(), p.getY() - 0.5, p.getZ()));
+        }
+        if (AUTO_TOOL.on && mc.options.keyAttack.isDown() && mc.hitResult instanceof BlockHitResult hit) {
+            BlockState state = mc.level.getBlockState(hit.getBlockPos());
+            int best = p.getInventory().selected;
+            for (int i = 0; i < 9; i++) {
+                if (p.getInventory().getItem(i).getDestroySpeed(state)
+                        > p.getInventory().getItem(best).getDestroySpeed(state)) best = i;
+            }
+            select(mc, best);
+        }
+        if (AUTO_EAT.on) {
+            int food = hotbar(mc, s -> s.has(DataComponents.FOOD) && !s.is(Items.GOLDEN_APPLE));
+            boolean hungry = p.getFoodData().getFoodLevel() <= 14 && food >= 0;
+            if (hungry) {
+                select(mc, food);
+                mc.options.keyUse.setDown(true);
+                eating = true;
+            } else if (eating) {
+                mc.options.keyUse.setDown(false);
+                eating = false;
+            }
+        }
+        if (ticks % 4 != 0 || p.isUsingItem()) return;
+        BlockPos feet = p.blockPosition();
+        if (SURROUND.on && p.onGround()) {
+            for (Direction side : Direction.Plane.HORIZONTAL) place(mc, Items.OBSIDIAN, feet.relative(side));
+        }
+        if (SELF_TRAP.on) place(mc, Items.OBSIDIAN, feet.above(2));
+        LivingEntity target = AUTO_WEB.on ? nearest(mc, 4.5) : null;
+        if (target != null) place(mc, Items.COBWEB, target.blockPosition());
+        if (AUTO_XP.on) {
+            int bottle = hotbar(mc, Items.EXPERIENCE_BOTTLE);
+            if (bottle >= 0) {
+                int old = p.getInventory().selected;
+                select(mc, bottle);
+                mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+                select(mc, old);
+            }
+        }
+        if (AUTO_ARMOR.on && p.containerMenu == p.inventoryMenu) {
+            for (int i = 0; i < 36; i++) {
+                var worn = p.getInventory().getItem(i).get(DataComponents.EQUIPPABLE);
+                if (worn == null || worn.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR
+                        || !p.getItemBySlot(worn.slot()).isEmpty()) continue;
+                mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, i < 9 ? i + 36 : i, 0,
+                        ClickType.QUICK_MOVE, p);
+                break;
+            }
+        }
     }
 
     private static void combat(Minecraft mc) {
